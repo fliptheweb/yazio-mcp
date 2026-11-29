@@ -79,9 +79,9 @@ export class YazioApi {
   addBodyValues = (type: BodyValueType, entries: BodyValueDto[] | BloodPressureDto[]) =>
     this.http.request('POST', '/user/bodyvalues', { body: { [type]: entries } });
 
-  /** Replaces the value of a weight or other body value entry */
-  updateBodyValue = (id: string, value: number) =>
-    this.http.request('PUT', `/user/bodyvalues/${encodeURIComponent(id)}`, { body: { value } });
+  /** Replaces the value of a weight or other body value entry; bloodpressure takes systolic and diastolic */
+  updateBodyValue = (id: string, body: { value: number } | { systolic: number; diastolic: number }) =>
+    this.http.request('PUT', `/user/bodyvalues/${encodeURIComponent(id)}`, { body });
 
   /** Any body value IDs */
   deleteBodyValues = (ids: string[]) => this.http.request('DELETE', '/user/bodyvalues', { body: ids });
@@ -152,9 +152,12 @@ export class YazioApi {
   getRecipe = (id: string) =>
     this.http.request('GET', `/recipes/${encodeURIComponent(id)}`, { schema: S.RecipeSchema });
 
-  /** Yazio recipes matching the query; IDs only */
-  searchRecipes = (query: string, locale: string, size?: number) =>
-    this.http.request('GET', '/recipes/search', { query: { query, locale, size }, schema: S.RecipeIdsSchema });
+  /**
+   * IDs of up to 100 Yazio recipes whose English name matches the query. Yazio requires a valid
+   * locale but returns the same English recipes for every one, and ignores any size or page
+   */
+  searchRecipes = (query: string) =>
+    this.http.request('GET', '/recipes/search', { query: { query, locale: 'en_US' }, schema: S.RecipeIdsSchema });
 
   getUserRecipeIds = () => this.http.request('GET', '/user/recipes', { schema: S.RecipeIdsSchema });
 

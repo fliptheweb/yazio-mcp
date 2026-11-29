@@ -911,7 +911,7 @@ class YazioMcpServer {
       'update_user_body_value',
       {
         title: 'Update Body Value',
-        description: 'Change the value of a weight or other body value entry by its ID. Values are metric: kg, %, mg/dL or cm. For blood pressure, delete the entry and add a new one.',
+        description: 'Change the value of a weight or other body value entry by its ID. Values are metric: kg, %, mg/dL or cm; blood pressure takes systolic and diastolic in mmHg instead of value.',
         inputSchema: UpdateUserBodyValueInputSchema,
         annotations: {
           readOnlyHint: false,
@@ -1408,8 +1408,7 @@ To correct the day's total, e.g. after a wrong entry, pass \`water_intake\` with
 
   private async searchRecipes(args: SearchRecipesInput) {
     try {
-      // The API only returns IDs, so load each recipe
-      const ids = await this.client.searchRecipes(args.query, args.locale ?? 'en_US', args.limit ?? 5);
+      const ids = (await this.client.searchRecipes(args.query)).slice(0, args.limit ?? 5);
       const recipes = (await inBatches(ids, (id) => this.client.getRecipe(id).catch(() => null))).filter(
         (recipe) => recipe !== null
       );
@@ -2006,13 +2005,15 @@ To correct the day's total, e.g. after a wrong entry, pass \`water_intake\` with
 
   private async updateUserBodyValue(args: UpdateUserBodyValueInput) {
     try {
-      await this.client.updateBodyValue(args.id, args.value);
+      const { id, value, systolic, diastolic } = args;
+      await this.client.updateBodyValue(id, value !== undefined ? { value } : { systolic: systolic!, diastolic: diastolic! });
+      const updated = value ?? `${systolic}/${diastolic}`;
 
       return {
         content: [
           {
             type: 'text' as const,
-            text: `Successfully updated entry ${args.id} to ${args.value}`,
+            text: `Successfully updated entry ${id} to ${updated}`,
           },
         ],
       };
@@ -2045,7 +2046,6 @@ To correct the day's total, e.g. after a wrong entry, pass \`water_intake\` with
         this.client.getDailyNutrients(args.start, args.end),
         ...nutrients.map((nutrient) => this.client.getDailyNutrient(nutrient, args.start, args.end)),
       ]);
-      // A day can have a nutrient without energy, e.g. from a quick entry
       const byDate = new Map<string, Record<string, unknown>>(totals.map((day) => [day.date, { ...day }]));
       nutrients.forEach((nutrient, i) => {
         for (const [date, value] of Object.entries(extras[i])) {

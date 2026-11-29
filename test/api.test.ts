@@ -351,7 +351,7 @@ test('endpoints from the yazio-community specification', async () => {
     return undefined;
   });
 
-  await api.updateBodyValue('b1', 71.5);
+  await api.updateBodyValue('b1', { value: 71.5 });
   await api.addActivity([{ date: '2026-11-01 00:00:00', steps: 8000, energy: 250 }]);
   assert.equal((await api.getDailyNutrients('2026-11-01', '2026-11-07'))[0].energy_goal, 2000);
   assert.deepEqual(await api.getUserProductIds(), ['p1']);
@@ -468,14 +468,14 @@ test('endpoints from nichtlegacy/yazio-mcp', async () => {
   });
 
   assert.deepEqual(await api.getDailyNutrient('nutrient.sugar', '2026-11-01', '2026-11-07'), { '2026-11-01': 42.5 });
-  assert.deepEqual(await api.searchRecipes('pasta', 'de_DE', 3), ['r1', 'r2']);
+  assert.deepEqual(await api.searchRecipes('pasta'), ['r1', 'r2']);
   assert.equal((await api.getBodyValueHistory('ratio.fat', '2026-11-01', '2026-11-07'))[0].value, 18.2);
 
   assert.deepEqual(
     apiCalls().map((c) => c.url.replace(API_BASE_URL, '')),
     [
       '/user/consumed-items/specific-nutrient-daily?start=2026-11-01&end=2026-11-07&nutrient=nutrient.sugar',
-      '/recipes/search?query=pasta&locale=de_DE&size=3',
+      '/recipes/search?query=pasta&locale=en_US',
       '/user/bodyvalues/ratio.fat?start=2026-11-01&end=2026-11-07',
     ],
   );

@@ -314,15 +314,24 @@ test('get_user_daily_nutrients adds the nutrients asked for to each day', async 
   ]);
 });
 
-test('search_recipes loads each recipe it finds', async () => {
-  const recipe = { id: 'b1e0c7a4-0000-4000-8000-000000000001', name: 'Pasta', portion_count: 2, locale: 'en_US', nutrients: {}, servings: [] };
+test('search_recipes loads only as many recipes as the limit', async () => {
+  const recipe = { id: 'b1e0c7a4-0000-4000-8000-000000000001', name: 'Pasta', portion_count: 2, locale: 'en', nutrients: {}, servings: [] };
   const { text, requests } = await callTool('search_recipes', { query: 'pasta', limit: 1 }, {
-    '/recipes/search?query=pasta&locale=en_US&size=1': [recipe.id],
+    '/recipes/search?query=pasta&locale=en_US': [recipe.id, 'b1e0c7a4-0000-4000-8000-000000000002'],
     [`/recipes/${recipe.id}`]: recipe,
   });
 
   assert.ok(text.includes('"name": "Pasta"'));
-  assert.equal(requests.length, 2);
+  assert.deepEqual(requests.map((r) => r.url.replace(/^.*\/v15/, '')), ['/recipes/search?query=pasta&locale=en_US', `/recipes/${recipe.id}`]);
+});
+
+test('update_user_body_value changes blood pressure with systolic and diastolic', async () => {
+  const id = 'b1e0c7a4-0000-4000-8000-000000000003';
+  const { text, requests } = await callTool('update_user_body_value', { id, systolic: 118, diastolic: 76 });
+
+  assert.equal(requests[0].method, 'PUT');
+  assert.deepEqual(requests[0].body, { systolic: 118, diastolic: 76 });
+  assert.match(text, /118\/76/);
 });
 
 test('add_user_body_value logs blood pressure with systolic and diastolic', async () => {

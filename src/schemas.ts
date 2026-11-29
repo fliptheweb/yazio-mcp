@@ -77,8 +77,7 @@ export const GetProductInputSchema = z.object({
   id: ProductIdSchema.describe('Product ID to get details for')
 });
 export const SearchRecipesInputSchema = z.object({
-  query: QueryStringSchema.describe('Search query, e.g. a dish or an ingredient'),
-  locale: z.string().default('en_US').optional().describe('Locale of the recipes (e.g. "en_US", "de_DE")'),
+  query: QueryStringSchema.describe('Search query in English, e.g. a dish or an ingredient; Yazio recipes are English only'),
   limit: z.number().int().min(1).max(20).default(5).optional().describe('Maximum number of recipes, each loaded with its own request'),
 });
 export const GetRecipeInputSchema = z.object({
@@ -264,8 +263,16 @@ export const UpdateUserRecipeInputSchema = CreateUserRecipeInputSchema.extend({
 });
 export const UpdateUserBodyValueInputSchema = z.object({
   id: z.uuid().describe('Entry ID of a weight or body value, from get_user_weight, get_user_body_values or the add_* tools'),
-  value: z.number().nonnegative().describe('New value in the metric unit: kg, % (body fat, muscle), mg/dL (blood glucose) or cm (circumferences)'),
-});
+  value: z.number().nonnegative().optional().describe('New value in the metric unit: kg, % (body fat, muscle), mg/dL (blood glucose) or cm (circumferences); for every type but blood pressure'),
+  systolic: z.number().positive().optional().describe('New systolic pressure in mmHg; only for blood pressure'),
+  diastolic: z.number().positive().optional().describe('New diastolic pressure in mmHg; only for blood pressure'),
+}).refine(
+  (args) =>
+    args.value !== undefined
+      ? args.systolic === undefined && args.diastolic === undefined
+      : args.systolic !== undefined && args.diastolic !== undefined,
+  { message: 'Provide value, or systolic and diastolic for blood pressure' }
+);
 export const SetUserActivityInputSchema = z.object({
   date: DateStringSchema.describe('Day of the activity (YYYY-MM-DD)'),
   steps: z.number().int().nonnegative().optional().describe("The day's total step count; replaces the current value"),

@@ -123,7 +123,7 @@ Easily log meals you forgot to track in the Yazio app directly from Claude or Cu
 | **🥣 Recipes** | | |
 | `get_user_recipes` | Get your own recipes | - |
 | `get_recipe` | Get a recipe with ingredients and nutrients | `id` |
-| `search_recipes` | Search Yazio recipes | `query`, `locale` (optional), `limit` (optional) |
+| `search_recipes` | Search Yazio recipes by English name | `query`, `limit` (optional) |
 | `create_user_recipe` | Create a recipe from products; nutrients per portion are calculated | `name`, `portion_count`, `ingredients` |
 | `update_user_recipe` | Replace one of your recipes; nutrients are recalculated | `id`, `name`, `portion_count`, `ingredients` |
 | `delete_user_recipe` | Delete one of your own recipes | `id` |
@@ -147,7 +147,7 @@ Easily log meals you forgot to track in the Yazio app directly from Claude or Cu
 | `get_user_body_value_history` | Get all entries of one body value type in a date range | `type`, `start`, `end` (optional) |
 | `add_user_weight` | Log a weight measurement in kg | `date`, `weight` |
 | `add_user_body_value` | Log body fat, muscle, blood glucose or a circumference, in metric units | `type`, `date`, `value` |
-| `update_user_body_value` | Change a weight or body value entry | `id`, `value` |
+| `update_user_body_value` | Change a weight or body value entry | `id`, `value` or `systolic` and `diastolic` |
 | `delete_user_weight` | Delete a weight entry | `id` |
 | `delete_user_body_value` | Delete a body value entry | `id` |
 | | | |
