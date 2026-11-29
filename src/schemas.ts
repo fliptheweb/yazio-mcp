@@ -224,17 +224,25 @@ export const GetUserBodyValuesInputSchema = z.object({
   date: DateStringSchema.optional().describe('The day to read (defaults to today)'),
 });
 export const GetUserBodyValueHistoryInputSchema = z.object({
-  type: BodyValueTypeSchema.describe('weight in kg, ratio.fat and ratio.muscle in %, glucoselevel in mg/dL, circumference.* in cm'),
+  type: BodyValueTypeSchema.describe('weight in kg, ratio.fat and ratio.muscle in %, glucoselevel in mg/dL, circumference.* in cm, bloodpressure in mmHg'),
   start: DateStringSchema.describe('First date, included'),
   end: DateStringSchema.optional().describe('Last date, included (defaults to today)'),
 });
 export const AddUserBodyValueInputSchema = z.object({
   type: OtherBodyValueTypeSchema.describe(
-    'ratio.fat and ratio.muscle in %, glucoselevel in mg/dL, circumference.* in cm. Always these units, whatever units the app shows'
+    'ratio.fat and ratio.muscle in %, glucoselevel in mg/dL, circumference.* in cm, bloodpressure in mmHg. Always these units, whatever units the app shows'
   ),
   date: DateTimeStringSchema.describe('Date and time of the measurement in "YYYY-MM-DD HH:mm:ss" format'),
-  value: z.number().positive(),
-});
+  value: z.number().positive().optional().describe('The measurement; for every type but bloodpressure'),
+  systolic: z.number().positive().optional().describe('Systolic pressure in mmHg; only for bloodpressure'),
+  diastolic: z.number().positive().optional().describe('Diastolic pressure in mmHg; only for bloodpressure'),
+}).refine(
+  (args) =>
+    args.type === 'bloodpressure'
+      ? args.systolic !== undefined && args.diastolic !== undefined && args.value === undefined
+      : args.value !== undefined && args.systolic === undefined && args.diastolic === undefined,
+  { message: 'Provide value, or systolic and diastolic for bloodpressure' }
+);
 export const DeleteUserBodyValueInputSchema = z.object({
   id: z.uuid().describe('Entry ID from add_user_body_value or get_user_body_values'),
 });

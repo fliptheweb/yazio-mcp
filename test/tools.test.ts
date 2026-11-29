@@ -324,3 +324,23 @@ test('search_recipes loads each recipe it finds', async () => {
   assert.ok(text.includes('"name": "Pasta"'));
   assert.equal(requests.length, 2);
 });
+
+test('add_user_body_value logs blood pressure with systolic and diastolic', async () => {
+  const { requests } = await callTool('add_user_body_value', {
+    type: 'bloodpressure',
+    date: '2026-11-06 08:00:00',
+    systolic: 120,
+    diastolic: 80,
+  });
+
+  const entry = requests.find((r) => r.method === 'POST' && r.url.endsWith('/user/bodyvalues'))!.body.bloodpressure[0];
+  assert.deepEqual({ ...entry, id: undefined }, { id: undefined, date: '2026-11-06 08:00:00', systolic: 120, diastolic: 80 });
+});
+
+test('add_user_body_value logs other types with value', async () => {
+  const { requests } = await callTool('add_user_body_value', { type: 'ratio.fat', date: '2026-11-06 08:00:00', value: 18.5 });
+
+  const entry = requests.find((r) => r.method === 'POST')!.body['ratio.fat'][0];
+  assert.equal(entry.value, 18.5);
+  assert.equal(entry.systolic, undefined);
+});

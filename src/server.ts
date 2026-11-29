@@ -131,7 +131,7 @@ Overviews: get_user_daily_nutrients gives the daily energy and macro totals of a
 
 Goals: get_user_goals reads the daily goals, set_user_goals changes some of them from a date on.
 
-Other body values (body fat, muscle, blood glucose, circumferences): get_user_body_values reads a day, get_user_body_value_history one type over a date range, add_user_body_value logs one, delete_user_body_value removes one by id. update_user_body_value changes a weight or body value entry. Values are always metric, whatever units the app shows.
+Other body values (body fat, muscle, blood glucose, circumferences, blood pressure): get_user_body_values reads a day, get_user_body_value_history one type over a date range, add_user_body_value logs one, delete_user_body_value removes one by id. update_user_body_value changes a weight or body value entry. Values are always metric, whatever units the app shows.
 
 Favorites and own items: get_user_favorites, add_user_favorite_product/recipe and remove_user_favorite_product/recipe manage favorites. get_user_products and delete_user_product manage the user's own products; update_user_recipe changes a recipe.
 
@@ -793,7 +793,7 @@ class YazioMcpServer {
       'get_user_body_values',
       {
         title: 'Get Body Values',
-        description: 'Get every body value of a day, by type: weight in kg, body fat and muscle in %, blood glucose in mg/dL, circumferences in cm. Always metric, whatever units the app shows.',
+        description: 'Get every body value of a day, by type: weight in kg, body fat and muscle in %, blood glucose in mg/dL, circumferences in cm, blood pressure (systolic, diastolic) in mmHg. Always metric, whatever units the app shows.',
         inputSchema: GetUserBodyValuesInputSchema,
         annotations: {
           readOnlyHint: true,
@@ -826,7 +826,7 @@ class YazioMcpServer {
       'add_user_body_value',
       {
         title: 'Add Body Value',
-        description: 'Log a body fat or muscle percentage, a blood glucose level or a circumference. Convert to the metric unit first: Yazio stores metric whatever units the app shows. For weight use add_user_weight. Returns the entry ID for delete_user_body_value.',
+        description: 'Log a body fat or muscle percentage, a blood glucose level, a circumference or a blood pressure (systolic and diastolic instead of value). Convert to the metric unit first: Yazio stores metric whatever units the app shows. For weight use add_user_weight. Returns the entry ID for delete_user_body_value.',
         inputSchema: AddUserBodyValueInputSchema,
         annotations: {
           readOnlyHint: false,
@@ -911,7 +911,7 @@ class YazioMcpServer {
       'update_user_body_value',
       {
         title: 'Update Body Value',
-        description: 'Change the value of a weight or other body value entry by its ID. Values are metric: kg, %, mg/dL or cm.',
+        description: 'Change the value of a weight or other body value entry by its ID. Values are metric: kg, %, mg/dL or cm. For blood pressure, delete the entry and add a new one.',
         inputSchema: UpdateUserBodyValueInputSchema,
         annotations: {
           readOnlyHint: false,
@@ -1924,13 +1924,19 @@ To correct the day's total, e.g. after a wrong entry, pass \`water_intake\` with
 
     try {
       const id = randomUUID();
-      await client.addBodyValues(args.type, [{ id, date: args.date, value: args.value }]);
+      const { type, date, value, systolic, diastolic } = args;
+      if (type === 'bloodpressure') {
+        await client.addBodyValues(type, [{ id, date, systolic: systolic!, diastolic: diastolic! }]);
+      } else {
+        await client.addBodyValues(type, [{ id, date, value: value! }]);
+      }
+      const logged = type === 'bloodpressure' ? `${systolic}/${diastolic}` : value;
 
       return {
         content: [
           {
             type: 'text' as const,
-            text: `Successfully logged ${args.type} = ${args.value} with id: ${id}`,
+            text: `Successfully logged ${type} = ${logged} with id: ${id}`,
           },
         ],
       };

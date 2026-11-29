@@ -5,6 +5,7 @@ import type {
   AddConsumedItemsDto,
   ActivityDto,
   AddExercisesDto,
+  BloodPressureDto,
   BodyValueDto,
   BodyValueType,
   CreateMealDto,
@@ -65,7 +66,7 @@ export class YazioApi {
   getBodyValueHistory = (type: BodyValueType, start: string, end = today()) =>
     this.http.request('GET', `/user/bodyvalues/${encodeURIComponent(type)}`, {
       query: { start, end },
-      schema: S.WeightHistorySchema,
+      schema: S.BodyValueHistorySchema,
     });
 
   /** Every body value of a day, by type */
@@ -74,8 +75,8 @@ export class YazioApi {
 
   addWeights = (entries: WeightDto[]) => this.addBodyValues('weight', entries);
 
-  /** The body is keyed by value type */
-  addBodyValues = (type: BodyValueType, entries: BodyValueDto[]) =>
+  /** The body is keyed by value type; bloodpressure takes BloodPressureDto entries */
+  addBodyValues = (type: BodyValueType, entries: BodyValueDto[] | BloodPressureDto[]) =>
     this.http.request('POST', '/user/bodyvalues', { body: { [type]: entries } });
 
   /** Replaces the value of a weight or other body value entry */

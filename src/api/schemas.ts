@@ -196,8 +196,17 @@ export const DailySummarySchema = z.looseObject({
   active_fasting_countdown_template_key: z.string().nullable(),
 });
 
-/** Also the history of the other body value types */
 export const WeightHistorySchema = z.array(z.looseObject({ date: DateTimeStringSchema, value: z.number() }));
+
+/** Blood pressure entries have systolic and diastolic instead of value */
+export const BodyValueHistorySchema = z.array(
+  z.looseObject({
+    date: DateTimeStringSchema,
+    value: z.number().optional(),
+    systolic: z.number().optional(),
+    diastolic: z.number().optional(),
+  })
+);
 
 export const WeightEntrySchema = z.looseObject({
   id: z.string(),
@@ -222,6 +231,8 @@ export const BodyValueTypeSchema = z.enum([
   'circumference.chest',
   'circumference.thigh',
   'circumference.arm',
+  // Taken from https://github.com/nichtlegacy/yazio-mcp; entries have systolic and diastolic instead of value
+  'bloodpressure',
 ]);
 
 /** One day's body values, keyed by type; a type without entries that day is left out */
@@ -231,7 +242,9 @@ export const BodyValuesSchema = z.record(
     z.looseObject({
       id: z.string(),
       date: DateTimeStringSchema,
-      value: z.number().nullable(),
+      value: z.number().nullable().optional(),
+      systolic: z.number().optional(),
+      diastolic: z.number().optional(),
     })
   )
 );

@@ -115,6 +115,14 @@ export interface BodyValueDto {
   value: number;
 }
 
+/** In mmHg */
+export interface BloodPressureDto {
+  id: string;
+  date: YazioDateTime;
+  systolic: number;
+  diastolic: number;
+}
+
 /** Weight in kg */
 export type WeightDto = BodyValueDto;
 
