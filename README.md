@@ -118,6 +118,7 @@ Easily log meals you forgot to track in the Yazio app directly from Claude or Cu
 | `add_user_consumed_recipe` | Log portions of a recipe | `recipe_id`, `portion_count`, `date`, `daytime` |
 | `add_user_consumed_meal` | Log all items of a saved meal | `meal_id`, `date`, `daytime` |
 | `add_user_water_intake` | Add water intake entry (cumulative value in ml) | `date`, `water_intake` |
+| `update_user_consumed_item` | Change the amount, serving or meal of a diary entry | `id`, `daytime`, `amount` or `portion_count` |
 | `remove_user_consumed_item` | Remove food from log | `itemId` |
 | | | |
 | **🥣 Recipes** | | |

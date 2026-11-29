@@ -63,6 +63,12 @@ export interface ConsumedSimpleProductDto {
   nutrients: Record<string, number>;
 }
 
+/** daytime is required even when it does not change; the date cannot change */
+export type UpdateConsumedItemDto =
+  | { daytime: Daytime; amount: number; serving: string; serving_quantity: number }
+  | { daytime: Daytime; amount: number; serving: null; serving_quantity: null }
+  | { daytime: Daytime; portion_count: number };
+
 export interface AddConsumedItemsDto {
   products?: ConsumedProductDto[];
   simple_products?: ConsumedSimpleProductDto[];

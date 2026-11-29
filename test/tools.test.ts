@@ -66,6 +66,22 @@ test('add_user_consumed_item returns the ID of the entry it created', async () =
   assert.deepEqual(text.match(UUID), sent);
 });
 
+test('update_user_consumed_item clears the old serving when only the amount changes', async () => {
+  const id = '9dd69912-becf-11e6-8839-e0071b8a0001';
+  const { requests } = await callTool('update_user_consumed_item', { id, daytime: 'breakfast', amount: 120 });
+
+  assert.equal(requests[0].method, 'PATCH');
+  assert.ok(requests[0].url.endsWith(`/user/consumed-items/${id}`));
+  assert.deepEqual(requests[0].body, { daytime: 'breakfast', amount: 120, serving: null, serving_quantity: null });
+});
+
+test('update_user_consumed_item changes the portions of a recipe portion', async () => {
+  const id = '9dd69912-becf-11e6-8839-e0071b8a0002';
+  const { requests } = await callTool('update_user_consumed_item', { id, daytime: 'dinner', portion_count: 1.5 });
+
+  assert.deepEqual(requests[0].body, { daytime: 'dinner', portion_count: 1.5 });
+});
+
 test('add_user_consumed_item sends a null serving when none is given, or the app hides the entry', async () => {
   const { posted } = await callTool('add_user_consumed_item', {
     product_id: '9dd69912-becf-11e6-8839-e0071b8a8723',

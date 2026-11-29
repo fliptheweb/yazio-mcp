@@ -17,6 +17,7 @@ import type {
   GoalsDto,
   ProductSearchOptions,
   StreakDayDto,
+  UpdateConsumedItemDto,
   WaterIntakeEntry,
   WeightDto,
   YazioFeeling,
@@ -125,7 +126,10 @@ export class YazioApi {
       schema: S.DailyNutrientSchema,
     });
 
-  /** Verified for products and simple products; presumably the same for recipe portions */
+  /** Changes a product entry or a recipe portion in place; Yazio refuses quick entries with 403 */
+  updateConsumedItem = (id: string, changes: UpdateConsumedItemDto) =>
+    this.http.request('PATCH', `/user/consumed-items/${encodeURIComponent(id)}`, { body: changes });
+
   removeConsumedItems = (ids: string[]) => this.http.request('DELETE', '/user/consumed-items', { body: ids });
 
   getWaterIntake = (date: string) =>
