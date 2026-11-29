@@ -294,3 +294,62 @@ test('get_user_fastings reads no countdown and no history as text', async () => 
 
   assert.equal(text, 'No fasting countdown is active.\n\nNo completed fasting periods.');
 });
+
+test('get_user_daily_nutrients adds the nutrients asked for to each day', async () => {
+  const { text } = await callTool(
+    'get_user_daily_nutrients',
+    { start: '2026-11-01', end: '2026-11-02', nutrients: ['nutrient.sugar'] },
+    {
+      '/nutrients-daily?start=2026-11-01&end=2026-11-02': [
+        { date: '2026-11-01', energy: 1800, carb: 200, protein: 90, fat: 60, energy_goal: 2000 },
+      ],
+      '/specific-nutrient-daily?start=2026-11-01&end=2026-11-02&nutrient=nutrient.sugar': { '2026-11-01': 40, '2026-11-02': 5 },
+    }
+  );
+
+  const days = JSON.parse(text.slice(text.indexOf('[')));
+  assert.deepEqual(days, [
+    { date: '2026-11-01', energy: 1800, carb: 200, protein: 90, fat: 60, energy_goal: 2000, 'nutrient.sugar': 40 },
+    { date: '2026-11-02', 'nutrient.sugar': 5 },
+  ]);
+});
+
+test('search_recipes loads only as many recipes as the limit', async () => {
+  const recipe = { id: 'b1e0c7a4-0000-4000-8000-000000000001', name: 'Pasta', portion_count: 2, locale: 'en', nutrients: {}, servings: [] };
+  const { text, requests } = await callTool('search_recipes', { query: 'pasta', limit: 1 }, {
+    '/recipes/search?query=pasta&locale=en_US': [recipe.id, 'b1e0c7a4-0000-4000-8000-000000000002'],
+    [`/recipes/${recipe.id}`]: recipe,
+  });
+
+  assert.ok(text.includes('"name": "Pasta"'));
+  assert.deepEqual(requests.map((r) => r.url.replace(/^.*\/v15/, '')), ['/recipes/search?query=pasta&locale=en_US', `/recipes/${recipe.id}`]);
+});
+
+test('update_user_body_value changes blood pressure with systolic and diastolic', async () => {
+  const id = 'b1e0c7a4-0000-4000-8000-000000000003';
+  const { text, requests } = await callTool('update_user_body_value', { id, systolic: 118, diastolic: 76 });
+
+  assert.equal(requests[0].method, 'PUT');
+  assert.deepEqual(requests[0].body, { systolic: 118, diastolic: 76 });
+  assert.match(text, /118\/76/);
+});
+
+test('add_user_body_value logs blood pressure with systolic and diastolic', async () => {
+  const { requests } = await callTool('add_user_body_value', {
+    type: 'bloodpressure',
+    date: '2026-11-06 08:00:00',
+    systolic: 120,
+    diastolic: 80,
+  });
+
+  const entry = requests.find((r) => r.method === 'POST' && r.url.endsWith('/user/bodyvalues'))!.body.bloodpressure[0];
+  assert.deepEqual({ ...entry, id: undefined }, { id: undefined, date: '2026-11-06 08:00:00', systolic: 120, diastolic: 80 });
+});
+
+test('add_user_body_value logs other types with value', async () => {
+  const { requests } = await callTool('add_user_body_value', { type: 'ratio.fat', date: '2026-11-06 08:00:00', value: 18.5 });
+
+  const entry = requests.find((r) => r.method === 'POST')!.body['ratio.fat'][0];
+  assert.equal(entry.value, 18.5);
+  assert.equal(entry.systolic, undefined);
+});

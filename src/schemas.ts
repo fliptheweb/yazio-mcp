@@ -10,6 +10,8 @@ import {
   ServingNameSchema,
   TrainingNameSchema,
   BodyValueTypeSchema,
+  BasicNutrientsSchema,
+  ProductNutrientsSchema,
 } from './api/schemas.js';
 
 export { DaytimeSchema, ProductCategorySchema, ServingNameSchema };
@@ -73,6 +75,10 @@ export const GetUserGoalsOutputSchema = lenient(GoalsSchema);
 export const GetUserDailySummaryOutputSchema = lenient(DailySummarySchema);
 export const GetProductInputSchema = z.object({
   id: ProductIdSchema.describe('Product ID to get details for')
+});
+export const SearchRecipesInputSchema = z.object({
+  query: QueryStringSchema.describe('Search query in English, e.g. a dish or an ingredient; Yazio recipes are English only'),
+  limit: z.number().int().min(1).max(20).default(5).optional().describe('Maximum number of recipes, each loaded with its own request'),
 });
 export const GetRecipeInputSchema = z.object({
   id: z.uuid().describe('Recipe ID, e.g. recipe_id of a recipe portion from get_user_consumed_items or an ID from get_user_recipes')
@@ -216,13 +222,26 @@ const OtherBodyValueTypeSchema = BodyValueTypeSchema.exclude(['weight']);
 export const GetUserBodyValuesInputSchema = z.object({
   date: DateStringSchema.optional().describe('The day to read (defaults to today)'),
 });
+export const GetUserBodyValueHistoryInputSchema = z.object({
+  type: BodyValueTypeSchema.describe('weight in kg, ratio.fat and ratio.muscle in %, glucoselevel in mg/dL, circumference.* in cm, bloodpressure in mmHg'),
+  start: DateStringSchema.describe('First date, included'),
+  end: DateStringSchema.optional().describe('Last date, included (defaults to today)'),
+});
 export const AddUserBodyValueInputSchema = z.object({
   type: OtherBodyValueTypeSchema.describe(
-    'ratio.fat and ratio.muscle in %, glucoselevel in mg/dL, circumference.* in cm. Always these units, whatever units the app shows'
+    'ratio.fat and ratio.muscle in %, glucoselevel in mg/dL, circumference.* in cm, bloodpressure in mmHg. Always these units, whatever units the app shows'
   ),
   date: DateTimeStringSchema.describe('Date and time of the measurement in "YYYY-MM-DD HH:mm:ss" format'),
-  value: z.number().positive(),
-});
+  value: z.number().positive().optional().describe('The measurement; for every type but bloodpressure'),
+  systolic: z.number().positive().optional().describe('Systolic pressure in mmHg; only for bloodpressure'),
+  diastolic: z.number().positive().optional().describe('Diastolic pressure in mmHg; only for bloodpressure'),
+}).refine(
+  (args) =>
+    args.type === 'bloodpressure'
+      ? args.systolic !== undefined && args.diastolic !== undefined && args.value === undefined
+      : args.value !== undefined && args.systolic === undefined && args.diastolic === undefined,
+  { message: 'Provide value, or systolic and diastolic for bloodpressure' }
+);
 export const DeleteUserBodyValueInputSchema = z.object({
   id: z.uuid().describe('Entry ID from add_user_body_value or get_user_body_values'),
 });
@@ -244,8 +263,16 @@ export const UpdateUserRecipeInputSchema = CreateUserRecipeInputSchema.extend({
 });
 export const UpdateUserBodyValueInputSchema = z.object({
   id: z.uuid().describe('Entry ID of a weight or body value, from get_user_weight, get_user_body_values or the add_* tools'),
-  value: z.number().nonnegative().describe('New value in the metric unit: kg, % (body fat, muscle), mg/dL (blood glucose) or cm (circumferences)'),
-});
+  value: z.number().nonnegative().optional().describe('New value in the metric unit: kg, % (body fat, muscle), mg/dL (blood glucose) or cm (circumferences); for every type but blood pressure'),
+  systolic: z.number().positive().optional().describe('New systolic pressure in mmHg; only for blood pressure'),
+  diastolic: z.number().positive().optional().describe('New diastolic pressure in mmHg; only for blood pressure'),
+}).refine(
+  (args) =>
+    args.value !== undefined
+      ? args.systolic === undefined && args.diastolic === undefined
+      : args.systolic !== undefined && args.diastolic !== undefined,
+  { message: 'Provide value, or systolic and diastolic for blood pressure' }
+);
 export const SetUserActivityInputSchema = z.object({
   date: DateStringSchema.describe('Day of the activity (YYYY-MM-DD)'),
   steps: z.number().int().nonnegative().optional().describe("The day's total step count; replaces the current value"),
@@ -253,9 +280,17 @@ export const SetUserActivityInputSchema = z.object({
 }).refine((args) => args.steps !== undefined || args.energy !== undefined, {
   message: 'Provide steps, energy or both',
 });
+/** Nutrient keys besides energy and the macros, which get_user_daily_nutrients always returns */
+const ExtraNutrientKeySchema = z.enum(
+  Object.keys(ProductNutrientsSchema.shape).filter((key) => !(key in BasicNutrientsSchema.shape)) as [string, ...string[]]
+);
 export const GetUserDailyNutrientsInputSchema = z.object({
   start: DateStringSchema.describe('First date, included'),
   end: DateStringSchema.optional().describe('Last date, included (defaults to today)'),
+  nutrients: z
+    .array(ExtraNutrientKeySchema)
+    .optional()
+    .describe('More nutrients to add to each day, e.g. nutrient.sugar or nutrient.dietaryfiber; in grams. One extra request each'),
 });
 export const GetUserProductsInputSchema = EmptyInputSchema;
 export const DeleteUserProductInputSchema = z.object({
@@ -316,6 +351,8 @@ export type GetUserWeightHistoryInput = z.infer<typeof GetUserWeightHistoryInput
 export type GetWaterIntakeInput = z.infer<typeof GetWaterIntakeInputSchema>;
 export type SearchProductsInput = z.infer<typeof SearchProductsInputSchema>;
 export type GetProductInput = z.infer<typeof GetProductInputSchema>;
+export type SearchRecipesInput = z.infer<typeof SearchRecipesInputSchema>;
+export type GetUserBodyValueHistoryInput = z.infer<typeof GetUserBodyValueHistoryInputSchema>;
 export type GetRecipeInput = z.infer<typeof GetRecipeInputSchema>;
 export type DeleteUserRecipeInput = z.infer<typeof DeleteUserRecipeInputSchema>;
 export type GetUserExercisesInput = z.infer<typeof GetUserExercisesInputSchema>;

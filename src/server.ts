@@ -12,6 +12,7 @@ import {
   SearchProductsInputSchema,
   GetProductInputSchema,
   GetRecipeInputSchema,
+  SearchRecipesInputSchema,
   GetUserRecipesInputSchema,
   DeleteUserRecipeInputSchema,
   GetUserExercisesInputSchema,
@@ -39,6 +40,7 @@ import {
   AddUserWeightInputSchema,
   DeleteUserWeightInputSchema,
   GetUserBodyValuesInputSchema,
+  GetUserBodyValueHistoryInputSchema,
   AddUserBodyValueInputSchema,
   DeleteUserBodyValueInputSchema,
   AddUserExerciseInputSchema,
@@ -64,6 +66,7 @@ import {
   type SearchProductsInput,
   type GetProductInput,
   type GetRecipeInput,
+  type SearchRecipesInput,
   type DeleteUserRecipeInput,
   type GetUserExercisesInput,
   type GetUserGoalsInput,
@@ -87,6 +90,7 @@ import {
   type AddUserWeightInput,
   type DeleteUserWeightInput,
   type GetUserBodyValuesInput,
+  type GetUserBodyValueHistoryInput,
   type AddUserBodyValueInput,
   type DeleteUserBodyValueInput,
   type AddUserExerciseInput,
@@ -113,9 +117,9 @@ When to use: Yazio is the user's food and body diary. Use these tools whenever t
 Conventions:
 - Dates are YYYY-MM-DD; diary and water entries also take "YYYY-MM-DD HH:mm:ss". Amounts are in base units, grams (g) or milliliters (ml).
 - daytime (meal) is one of: breakfast, lunch, dinner, snack.
-- get_* and search_products only read. add_*, create_*, update_*, delete_*, remove_* and set_* change the user's data.
+- get_*, search_products and search_recipes only read. add_*, create_*, update_*, delete_*, remove_* and set_* change the user's data.
 
-Logging food: search_products, then get_product for its servings and base unit, then add_user_consumed_item. For food that isn't in the database, use add_quick_entry for a one-off entry or create_product for something eaten again. For a recipe, use add_user_consumed_recipe. For a saved meal (get_user_meals), use add_user_consumed_meal.
+Logging food: search_products, then get_product for its servings and base unit, then add_user_consumed_item. For food that isn't in the database, use add_quick_entry for a one-off entry or create_product for something eaten again. For a recipe, use add_user_consumed_recipe; search_recipes finds Yazio recipes. For a saved meal (get_user_meals), use add_user_consumed_meal.
 
 Water: add_user_water_intake with add_ml adds to the day's total.
 
@@ -123,11 +127,11 @@ Notes: get_user_note reads the day's diary note and feeling tags, set_user_note 
 
 Weight and exercises: add_user_weight and add_user_exercise log them; delete_user_weight and delete_user_exercise remove them by id. set_user_activity sets the day's steps.
 
-Overviews: get_user_daily_nutrients gives the daily energy and macro totals of a date range in one call.
+Overviews: get_user_daily_nutrients gives the daily energy and macro totals of a date range in one call, and other nutrients such as sugar or fiber on request.
 
 Goals: get_user_goals reads the daily goals, set_user_goals changes some of them from a date on.
 
-Other body values (body fat, muscle, blood glucose, circumferences): get_user_body_values reads a day, add_user_body_value logs one, delete_user_body_value removes one by id. update_user_body_value changes a weight or body value entry. Values are always metric, whatever units the app shows.
+Other body values (body fat, muscle, blood glucose, circumferences, blood pressure): get_user_body_values reads a day, get_user_body_value_history one type over a date range, add_user_body_value logs one, delete_user_body_value removes one by id. update_user_body_value changes a weight or body value entry. Values are always metric, whatever units the app shows.
 
 Favorites and own items: get_user_favorites, add_user_favorite_product/recipe and remove_user_favorite_product/recipe manage favorites. get_user_products and delete_user_product manage the user's own products; update_user_recipe changes a recipe.
 
@@ -483,6 +487,23 @@ class YazioMcpServer {
     );
 
     server.registerTool(
+      'search_recipes',
+      {
+        title: 'Search Recipes',
+        description: 'Search Yazio recipes by name or ingredient. Returns each recipe with its ID, ingredients, portion count and nutrients per portion, for add_user_consumed_recipe or add_user_favorite_recipe.',
+        inputSchema: SearchRecipesInputSchema,
+        annotations: {
+          readOnlyHint: true,
+          idempotentHint: true,
+          openWorldHint: true,
+        },
+      },
+      async (args: SearchRecipesInput) => {
+        return await this.searchRecipes(args);
+      }
+    );
+
+    server.registerTool(
       'get_user_recipes',
       {
         title: 'Get User Recipes',
@@ -772,7 +793,7 @@ class YazioMcpServer {
       'get_user_body_values',
       {
         title: 'Get Body Values',
-        description: 'Get every body value of a day, by type: weight in kg, body fat and muscle in %, blood glucose in mg/dL, circumferences in cm. Always metric, whatever units the app shows.',
+        description: 'Get every body value of a day, by type: weight in kg, body fat and muscle in %, blood glucose in mg/dL, circumferences in cm, blood pressure (systolic, diastolic) in mmHg. Always metric, whatever units the app shows.',
         inputSchema: GetUserBodyValuesInputSchema,
         annotations: {
           readOnlyHint: true,
@@ -786,10 +807,26 @@ class YazioMcpServer {
     );
 
     server.registerTool(
+      'get_user_body_value_history',
+      {
+        title: 'Get Body Value History',
+        description: 'Get every entry of one body value type between two dates in one call, newest first, e.g. for body fat or waist trends. Always metric.',
+        inputSchema: GetUserBodyValueHistoryInputSchema,
+        annotations: {
+          readOnlyHint: true,
+          idempotentHint: true,
+        },
+      },
+      async (args: GetUserBodyValueHistoryInput) => {
+        return await this.getUserBodyValueHistory(args);
+      }
+    );
+
+    server.registerTool(
       'add_user_body_value',
       {
         title: 'Add Body Value',
-        description: 'Log a body fat or muscle percentage, a blood glucose level or a circumference. Convert to the metric unit first: Yazio stores metric whatever units the app shows. For weight use add_user_weight. Returns the entry ID for delete_user_body_value.',
+        description: 'Log a body fat or muscle percentage, a blood glucose level, a circumference or a blood pressure (systolic and diastolic instead of value). Convert to the metric unit first: Yazio stores metric whatever units the app shows. For weight use add_user_weight. Returns the entry ID for delete_user_body_value.',
         inputSchema: AddUserBodyValueInputSchema,
         annotations: {
           readOnlyHint: false,
@@ -874,7 +911,7 @@ class YazioMcpServer {
       'update_user_body_value',
       {
         title: 'Update Body Value',
-        description: 'Change the value of a weight or other body value entry by its ID. Values are metric: kg, %, mg/dL or cm.',
+        description: 'Change the value of a weight or other body value entry by its ID. Values are metric: kg, %, mg/dL or cm; blood pressure takes systolic and diastolic in mmHg instead of value.',
         inputSchema: UpdateUserBodyValueInputSchema,
         annotations: {
           readOnlyHint: false,
@@ -908,7 +945,7 @@ class YazioMcpServer {
       'get_user_daily_nutrients',
       {
         title: 'Get Daily Nutrients',
-        description: 'Get the energy (kcal), carb, protein and fat totals and the energy goal for each day of a date range, in one request. Use it for weekly or monthly overviews.',
+        description: 'Get the energy (kcal), carb, protein and fat totals and the energy goal for each day of a date range, in one request, plus any nutrients asked for. Use it for weekly or monthly overviews.',
         inputSchema: GetUserDailyNutrientsInputSchema,
         annotations: {
           readOnlyHint: true,
@@ -1366,6 +1403,26 @@ To correct the day's total, e.g. after a wrong entry, pass \`water_intake\` with
       };
     } catch (error) {
       throw new Error(`Failed to get recipe: ${error}`);
+    }
+  }
+
+  private async searchRecipes(args: SearchRecipesInput) {
+    try {
+      const ids = (await this.client.searchRecipes(args.query)).slice(0, args.limit ?? 5);
+      const recipes = (await inBatches(ids, (id) => this.client.getRecipe(id).catch(() => null))).filter(
+        (recipe) => recipe !== null
+      );
+
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text: `Recipes (${recipes.length}):\n\n${JSON.stringify(recipes, null, 2)}`,
+          },
+        ],
+      };
+    } catch (error) {
+      throw new Error(`Failed to search recipes: ${error}`);
     }
   }
 
@@ -1844,18 +1901,41 @@ To correct the day's total, e.g. after a wrong entry, pass \`water_intake\` with
     }
   }
 
-  private async addUserBodyValue(args: AddUserBodyValueInput) {
-    const client = this.client;
-
+  private async getUserBodyValueHistory(args: GetUserBodyValueHistoryInput) {
     try {
-      const id = randomUUID();
-      await client.addBodyValues(args.type, [{ id, date: args.date, value: args.value }]);
+      const values = await this.client.getBodyValueHistory(args.type, args.start, args.end);
 
       return {
         content: [
           {
             type: 'text' as const,
-            text: `Successfully logged ${args.type} = ${args.value} with id: ${id}`,
+            text: `${args.type} from ${args.start} (${values.length} entries):\n\n${JSON.stringify(values, null, 2)}`,
+          },
+        ],
+      };
+    } catch (error) {
+      throw new Error(`Failed to get body value history: ${error}`);
+    }
+  }
+
+  private async addUserBodyValue(args: AddUserBodyValueInput) {
+    const client = this.client;
+
+    try {
+      const id = randomUUID();
+      const { type, date, value, systolic, diastolic } = args;
+      if (type === 'bloodpressure') {
+        await client.addBodyValues(type, [{ id, date, systolic: systolic!, diastolic: diastolic! }]);
+      } else {
+        await client.addBodyValues(type, [{ id, date, value: value! }]);
+      }
+      const logged = type === 'bloodpressure' ? `${systolic}/${diastolic}` : value;
+
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text: `Successfully logged ${type} = ${logged} with id: ${id}`,
           },
         ],
       };
@@ -1925,13 +2005,15 @@ To correct the day's total, e.g. after a wrong entry, pass \`water_intake\` with
 
   private async updateUserBodyValue(args: UpdateUserBodyValueInput) {
     try {
-      await this.client.updateBodyValue(args.id, args.value);
+      const { id, value, systolic, diastolic } = args;
+      await this.client.updateBodyValue(id, value !== undefined ? { value } : { systolic: systolic!, diastolic: diastolic! });
+      const updated = value ?? `${systolic}/${diastolic}`;
 
       return {
         content: [
           {
             type: 'text' as const,
-            text: `Successfully updated entry ${args.id} to ${args.value}`,
+            text: `Successfully updated entry ${id} to ${updated}`,
           },
         ],
       };
@@ -1959,7 +2041,19 @@ To correct the day's total, e.g. after a wrong entry, pass \`water_intake\` with
 
   private async getUserDailyNutrients(args: GetUserDailyNutrientsInput) {
     try {
-      const days = await this.client.getDailyNutrients(args.start, args.end);
+      const nutrients = args.nutrients ?? [];
+      const [totals, ...extras] = await Promise.all([
+        this.client.getDailyNutrients(args.start, args.end),
+        ...nutrients.map((nutrient) => this.client.getDailyNutrient(nutrient, args.start, args.end)),
+      ]);
+      const byDate = new Map<string, Record<string, unknown>>(totals.map((day) => [day.date, { ...day }]));
+      nutrients.forEach((nutrient, i) => {
+        for (const [date, value] of Object.entries(extras[i])) {
+          if (!byDate.has(date)) byDate.set(date, { date });
+          byDate.get(date)![nutrient] = value;
+        }
+      });
+      const days = [...byDate.values()].sort((a, b) => String(a.date).localeCompare(String(b.date)));
 
       return {
         content: [

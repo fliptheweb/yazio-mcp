@@ -5,6 +5,7 @@ import type {
   AddConsumedItemsDto,
   ActivityDto,
   AddExercisesDto,
+  BloodPressureDto,
   BodyValueDto,
   BodyValueType,
   CreateMealDto,
@@ -58,19 +59,29 @@ export class YazioApi {
   getWeightHistory = (start: string, end = today()) =>
     this.http.request('GET', '/user/bodyvalues/weight', { query: { start, end }, schema: S.WeightHistorySchema });
 
+  /**
+   * Every entry of one body value type between the dates, both included, newest first.
+   * Yazio does not check the type: an unknown one answers an empty list
+   */
+  getBodyValueHistory = (type: BodyValueType, start: string, end = today()) =>
+    this.http.request('GET', `/user/bodyvalues/${encodeURIComponent(type)}`, {
+      query: { start, end },
+      schema: S.BodyValueHistorySchema,
+    });
+
   /** Every body value of a day, by type */
   getBodyValues = (date = today()) =>
     this.http.request('GET', '/user/bodyvalues', { query: { date }, schema: S.BodyValuesSchema });
 
   addWeights = (entries: WeightDto[]) => this.addBodyValues('weight', entries);
 
-  /** The body is keyed by value type */
-  addBodyValues = (type: BodyValueType, entries: BodyValueDto[]) =>
+  /** The body is keyed by value type; bloodpressure takes BloodPressureDto entries */
+  addBodyValues = (type: BodyValueType, entries: BodyValueDto[] | BloodPressureDto[]) =>
     this.http.request('POST', '/user/bodyvalues', { body: { [type]: entries } });
 
-  /** Replaces the value of a weight or other body value entry */
-  updateBodyValue = (id: string, value: number) =>
-    this.http.request('PUT', `/user/bodyvalues/${encodeURIComponent(id)}`, { body: { value } });
+  /** Replaces the value of a weight or other body value entry; bloodpressure takes systolic and diastolic */
+  updateBodyValue = (id: string, body: { value: number } | { systolic: number; diastolic: number }) =>
+    this.http.request('PUT', `/user/bodyvalues/${encodeURIComponent(id)}`, { body });
 
   /** Any body value IDs */
   deleteBodyValues = (ids: string[]) => this.http.request('DELETE', '/user/bodyvalues', { body: ids });
@@ -104,6 +115,16 @@ export class YazioApi {
   getDailyNutrients = (start: string, end = today()) =>
     this.http.request('GET', '/user/consumed-items/nutrients-daily', { query: { start, end }, schema: S.DailyNutrientsSchema });
 
+  /**
+   * One nutrient's total for each day of a date range that has entries, by date. Yazio does not
+   * check the key: an unknown one answers {}
+   */
+  getDailyNutrient = (nutrient: string, start: string, end = today()) =>
+    this.http.request('GET', '/user/consumed-items/specific-nutrient-daily', {
+      query: { start, end, nutrient },
+      schema: S.DailyNutrientSchema,
+    });
+
   /** Verified for products and simple products; presumably the same for recipe portions */
   removeConsumedItems = (ids: string[]) => this.http.request('DELETE', '/user/consumed-items', { body: ids });
 
@@ -130,6 +151,13 @@ export class YazioApi {
   /** The user's own recipes and Yazio recipes */
   getRecipe = (id: string) =>
     this.http.request('GET', `/recipes/${encodeURIComponent(id)}`, { schema: S.RecipeSchema });
+
+  /**
+   * IDs of up to 100 Yazio recipes whose English name matches the query. Yazio requires a valid
+   * locale but returns the same English recipes for every one, and ignores any size or page
+   */
+  searchRecipes = (query: string) =>
+    this.http.request('GET', '/recipes/search', { query: { query, locale: 'en_US' }, schema: S.RecipeIdsSchema });
 
   getUserRecipeIds = () => this.http.request('GET', '/user/recipes', { schema: S.RecipeIdsSchema });
 

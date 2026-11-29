@@ -20,12 +20,17 @@ export const ServingNameSchema = z.enum([
   'bar', 'bottle', 'can', 'cup', 'each', 'glass', 'package', 'piece', 'portion', 'slice', 'tablespoon', 'tablet', 'teaspoon',
 ]);
 
-// Verified against POST /user/exercises; the API knows more names than these
+/**
+ * Training names verified against POST /user/exercises, partly by https://github.com/nichtlegacy/yazio-mcp.
+ * Yazio refuses unknown names as "does not represent a valid training", but knows more than these.
+ */
 export const TrainingNameSchema = z.enum([
-  'badminton', 'baseball', 'basketball', 'bowling', 'canoeing', 'climbing', 'cycling', 'darts', 'football',
-  'frisbee', 'golf', 'gymnastics', 'handball', 'hiit', 'hiking', 'hockey', 'hunting', 'kayaking', 'pilates',
-  'rowing', 'rugby', 'running', 'skiing', 'snowboarding', 'soccer', 'squash', 'stretching', 'surfing',
-  'swimming', 'tennis', 'trampoline', 'treadmill', 'volleyball', 'walking', 'yoga', 'zumba',
+  'badminton', 'baseball', 'basketball', 'bowling', 'calisthenics', 'canoeing', 'climbing', 'crosstrainer',
+  'cycling', 'darts', 'football', 'frisbee', 'functionaltraining', 'golf', 'gymnastics', 'handball', 'hiit',
+  'hiking', 'hockey', 'hunting', 'icehockey', 'inlineskating', 'kayaking', 'kickboxing', 'martialarts',
+  'mountainbiking', 'nordicwalking', 'pilates', 'rowing', 'rugby', 'running', 'sailing', 'skiing',
+  'snowboarding', 'soccer', 'squash', 'stairclimbing', 'strengthtraining', 'stretching', 'surfing',
+  'swimming', 'tennis', 'trampoline', 'treadmill', 'volleyball', 'walking', 'waterpolo', 'yoga', 'zumba',
 ]);
 
 export const NutrientsSchema = z.record(z.string(), z.number());
@@ -193,6 +198,16 @@ export const DailySummarySchema = z.looseObject({
 
 export const WeightHistorySchema = z.array(z.looseObject({ date: DateTimeStringSchema, value: z.number() }));
 
+/** Blood pressure entries have systolic and diastolic instead of value */
+export const BodyValueHistorySchema = z.array(
+  z.looseObject({
+    date: DateTimeStringSchema,
+    value: z.number().optional(),
+    systolic: z.number().optional(),
+    diastolic: z.number().optional(),
+  })
+);
+
 export const WeightEntrySchema = z.looseObject({
   id: z.string(),
   date: DateTimeStringSchema,
@@ -216,6 +231,8 @@ export const BodyValueTypeSchema = z.enum([
   'circumference.chest',
   'circumference.thigh',
   'circumference.arm',
+  // Taken from https://github.com/nichtlegacy/yazio-mcp; entries have systolic and diastolic instead of value
+  'bloodpressure',
 ]);
 
 /** One day's body values, keyed by type; a type without entries that day is left out */
@@ -225,7 +242,9 @@ export const BodyValuesSchema = z.record(
     z.looseObject({
       id: z.string(),
       date: DateTimeStringSchema,
-      value: z.number().nullable(),
+      value: z.number().nullable().optional(),
+      systolic: z.number().optional(),
+      diastolic: z.number().optional(),
     })
   )
 );
@@ -385,6 +404,9 @@ export const DailyNutrientsSchema = z.array(
     energy_goal: z.number(),
   }),
 );
+
+/** Days without entries are left out */
+export const DailyNutrientSchema = z.record(z.string(), z.number());
 
 export const FavoriteProductsSchema = z.array(
   z.looseObject({

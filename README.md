@@ -111,7 +111,7 @@ Easily log meals you forgot to track in the Yazio app directly from Claude or Cu
 | `get_user_consumed_items` | Get food entries for a date, with names and nutrients | `date` |
 | `get_user_consumed_items_latest` | Get recently logged items | - |
 | `get_user_daily_summary` | Get daily nutrition summary | `date` |
-| `get_user_daily_nutrients` | Get daily energy and macro totals for a date range | `start`, `end` (optional) |
+| `get_user_daily_nutrients` | Get daily energy and macro totals for a date range, plus other nutrients on request | `start`, `end` (optional), `nutrients` (optional) |
 | `get_user_water_intake` | Get water intake | `date` |
 | `add_user_consumed_item` | Add food to your log | `product_id`, `amount`, `date`, `daytime` |
 | `add_quick_entry` | Log a one-off entry with total nutrition, without a product ("quick add") | `name`, `date`, `daytime`, `energy` |
@@ -123,6 +123,7 @@ Easily log meals you forgot to track in the Yazio app directly from Claude or Cu
 | **🥣 Recipes** | | |
 | `get_user_recipes` | Get your own recipes | - |
 | `get_recipe` | Get a recipe with ingredients and nutrients | `id` |
+| `search_recipes` | Search Yazio recipes by English name | `query`, `limit` (optional) |
 | `create_user_recipe` | Create a recipe from products; nutrients per portion are calculated | `name`, `portion_count`, `ingredients` |
 | `update_user_recipe` | Replace one of your recipes; nutrients are recalculated | `id`, `name`, `portion_count`, `ingredients` |
 | `delete_user_recipe` | Delete one of your own recipes | `id` |
@@ -143,9 +144,10 @@ Easily log meals you forgot to track in the Yazio app directly from Claude or Cu
 | `get_user_weight` | Get the last weight entry up to a date | `date` (optional) |
 | `get_user_weight_history` | Get all weight entries in a date range | `start`, `end` (optional) |
 | `get_user_body_values` | Get every body value of a day | `date` (optional) |
+| `get_user_body_value_history` | Get all entries of one body value type in a date range | `type`, `start`, `end` (optional) |
 | `add_user_weight` | Log a weight measurement in kg | `date`, `weight` |
 | `add_user_body_value` | Log body fat, muscle, blood glucose or a circumference, in metric units | `type`, `date`, `value` |
-| `update_user_body_value` | Change a weight or body value entry | `id`, `value` |
+| `update_user_body_value` | Change a weight or body value entry | `id`, `value` or `systolic` and `diastolic` |
 | `delete_user_weight` | Delete a weight entry | `id` |
 | `delete_user_body_value` | Delete a body value entry | `id` |
 | | | |
