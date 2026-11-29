@@ -158,7 +158,6 @@ export const AddQuickEntryInputSchema = z.object({
   protein: z.number().nonnegative().optional().describe('Total protein in g'),
   fat: z.number().nonnegative().optional().describe('Total fat in g'),
   carb: z.number().nonnegative().optional().describe('Total carbohydrates in g'),
-  extra_nutrients: ExtraNutrientsSchema,
 });
 export const CreateUserRecipeInputSchema = z.object({
   name: z.string().min(1).describe('Recipe name'),

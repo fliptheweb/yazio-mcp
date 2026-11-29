@@ -608,7 +608,7 @@ class YazioMcpServer {
       'add_quick_entry',
       {
         title: 'Add Quick Entry',
-        description: 'Log a one-off diary entry with a name and total nutrition of the eaten amount (Yazio "quick add"), without creating a product. Shows up in get_user_consumed_items as simple_products and is removed with remove_user_consumed_item.',
+        description: 'Log a one-off diary entry with a name and total nutrition of the eaten amount (Yazio "quick add"), without creating a product. Yazio keeps only energy, protein, fat and carbs of a quick entry; for other nutrients, use create_product. Shows up in get_user_consumed_items as simple_products and is removed with remove_user_consumed_item.',
         inputSchema: AddQuickEntryInputSchema,
         annotations: {
           readOnlyHint: false,
@@ -1592,7 +1592,7 @@ To correct the day's total, e.g. after a wrong entry, pass \`water_intake\` with
     const client = this.client;
 
     try {
-      const nutrients: Record<string, number> = { 'energy.energy': args.energy, ...args.extra_nutrients };
+      const nutrients: Record<string, number> = { 'energy.energy': args.energy };
       if (args.protein !== undefined) nutrients['nutrient.protein'] = args.protein;
       if (args.fat !== undefined) nutrients['nutrient.fat'] = args.fat;
       if (args.carb !== undefined) nutrients['nutrient.carb'] = args.carb;
