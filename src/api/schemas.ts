@@ -361,12 +361,13 @@ export const RecipeSchema = z.looseObject({
     z.looseObject({
       producer: z.string().nullable(),
       name: z.string(),
-      amount: z.number(),
-      base_unit: z.string(),
+      // Null for an ingredient without a product, e.g. "Salt and Pepper" with the note "to taste"
+      amount: z.number().nullable(),
+      base_unit: z.string().nullable(),
       serving: z.string().nullable(),
       serving_quantity: z.number().nullable(),
       note: z.string().nullable(),
-      product_id: z.string(),
+      product_id: z.string().nullable(),
     }),
   ),
 });

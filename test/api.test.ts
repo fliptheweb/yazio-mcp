@@ -302,6 +302,27 @@ test('the diary note is read and replaced by date in the query', async () => {
   assert.deepEqual(put.body, { note: null, tags: [] });
 });
 
+test('a recipe ingredient without a product passes validation', async () => {
+  const recipe = {
+    id: 'r1', yazio_id: '1967', locale: 'en', name: 'Pasta Skewers', portion_count: 5, nutrients: {}, image: null,
+    instructions: [], is_yazio_recipe: true, available_since: null, is_pro_recipe: false,
+    servings: [
+      { producer: null, name: 'Farfalle Pasta', amount: 70, serving: null, serving_quantity: null, base_unit: 'g', note: null, product_id: 'p1' },
+      { producer: null, name: 'Salt and Pepper', amount: null, serving: null, serving_quantity: null, base_unit: null, note: 'to taste', product_id: null },
+    ],
+  };
+  const { api } = mockApi((c) => (c.url.includes('/recipes/r1') ? json(recipe) : undefined));
+  const warnings: string[] = [];
+  const consoleError = console.error;
+  console.error = (message: string) => warnings.push(message);
+  try {
+    assert.deepEqual(await api.getRecipe('r1'), recipe);
+  } finally {
+    console.error = consoleError;
+  }
+  assert.deepEqual(warnings, []);
+});
+
 test('a user recipe is created with a client id', async () => {
   const { api, apiCalls } = mockApi();
   const recipe = {
