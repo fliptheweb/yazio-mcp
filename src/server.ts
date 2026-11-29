@@ -20,6 +20,7 @@ import {
   GetUserSuggestedProductsInputSchema,
   AddConsumedItemInputSchema,
   RemoveConsumedItemInputSchema,
+  UpdateConsumedItemInputSchema,
   AddWaterIntakeInputSchema,
   GetDietaryPreferencesInputSchema,
   GetUserGoalsInputSchema,
@@ -77,6 +78,7 @@ import {
   type GetUserSuggestedProductsInput,
   type AddConsumedItemInput,
   type RemoveConsumedItemInput,
+  type UpdateConsumedItemInput,
   type AddWaterIntakeInput,
   type CreateProductInput,
   type AddQuickEntryInput,
@@ -135,7 +137,7 @@ Other body values (body fat, muscle, blood glucose, circumferences, blood pressu
 
 Favorites and own items: get_user_favorites, add_user_favorite_product/recipe and remove_user_favorite_product/recipe manage favorites. get_user_products and delete_user_product manage the user's own products; update_user_recipe changes a recipe.
 
-Removing a diary entry: get_user_consumed_items gives the entry's id (not its product_id) for remove_user_consumed_item.`;
+Changing or removing a diary entry: get_user_consumed_items gives the entry's id (not its product_id) for update_user_consumed_item and remove_user_consumed_item.`;
 
 const LOOKUPS_AT_ONCE = 8;
 
@@ -550,6 +552,23 @@ class YazioMcpServer {
       },
       async (args: AddConsumedItemInput) => {
         return await this.addUserConsumedItem(args);
+      }
+    );
+
+    server.registerTool(
+      'update_user_consumed_item',
+      {
+        title: 'Update Consumed Item',
+        description: 'Change the amount, serving or meal of a diary entry in place; the entry keeps its ID. Works for products (amount) and recipe portions (portion_count). It cannot change the date or time, or a quick entry: for those, remove the entry and add it again.',
+        inputSchema: UpdateConsumedItemInputSchema,
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: true,
+        },
+      },
+      async (args: UpdateConsumedItemInput) => {
+        return await this.updateUserConsumedItem(args);
       }
     );
 
@@ -2207,6 +2226,31 @@ To correct the day's total, e.g. after a wrong entry, pass \`water_intake\` with
       };
     } catch (error) {
       throw new Error(`Failed to remove favorite recipe: ${error}`);
+    }
+  }
+
+  private async updateUserConsumedItem(args: UpdateConsumedItemInput) {
+    try {
+      const { id, daytime, amount, serving, serving_quantity, portion_count } = args;
+      // PATCH keeps fields that are left out, so a new amount without a serving must clear the old one
+      const changes =
+        portion_count !== undefined
+          ? { daytime, portion_count }
+          : serving !== undefined && serving_quantity !== undefined
+            ? { daytime, amount: amount!, serving, serving_quantity }
+            : { daytime, amount: amount!, serving: null, serving_quantity: null };
+      await this.client.updateConsumedItem(id, changes);
+
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text: `Successfully updated consumed item ${id}`,
+          },
+        ],
+      };
+    } catch (error) {
+      throw new Error(`Failed to update consumed item: ${error}`);
     }
   }
 

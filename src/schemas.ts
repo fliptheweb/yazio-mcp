@@ -113,6 +113,20 @@ export const AddConsumedItemInputSchema = z.object({
 export const RemoveConsumedItemInputSchema = z.object({
   itemId: ItemIdSchema.describe('ID of the consumed item to remove')
 });
+export const UpdateConsumedItemInputSchema = z.object({
+  id: ItemIdSchema.describe('Entry ID from get_user_consumed_items (not its product_id or recipe_id)'),
+  daytime: DaytimeSchema.describe('Meal of the entry; pass its current meal to keep it'),
+  amount: z.number().positive().optional().describe('New amount in base units (g or ml); for a product entry'),
+  serving: ServingTypeSchema.optional().describe('Serving of the new amount; without it the entry has no serving'),
+  serving_quantity: z.number().positive().optional().describe('Quantity of servings'),
+  portion_count: z.number().positive().optional().describe('New number of portions, e.g. 1 or 0.5; for a recipe portion'),
+}).refine(
+  (args) =>
+    args.portion_count !== undefined
+      ? args.amount === undefined && args.serving === undefined && args.serving_quantity === undefined
+      : args.amount !== undefined && (args.serving === undefined) === (args.serving_quantity === undefined),
+  { message: 'Provide amount (with serving and serving_quantity together, or neither) for a product, or portion_count for a recipe portion' }
+);
 export const AddWaterIntakeInputSchema = z.object({
   date: DateTimeStringSchema.describe('Date and time in format "YYYY-MM-DD HH:mm:ss" (e.g., "2025-12-18 12:00:00"); a date without time is rejected by the API'),
   add_ml: z.number().int().positive().optional().describe('Amount of water to add, in ml. The server reads the current daily total and adds this to it. Preferred. Provide this or water_intake.'),
@@ -359,6 +373,7 @@ export type GetUserSettingsInput = z.infer<typeof GetUserSettingsInputSchema>;
 export type GetUserSuggestedProductsInput = z.infer<typeof GetUserSuggestedProductsInputSchema>;
 export type AddConsumedItemInput = z.infer<typeof AddConsumedItemInputSchema>;
 export type RemoveConsumedItemInput = z.infer<typeof RemoveConsumedItemInputSchema>;
+export type UpdateConsumedItemInput = z.infer<typeof UpdateConsumedItemInputSchema>;
 export type AddWaterIntakeInput = z.infer<typeof AddWaterIntakeInputSchema>;
 export type GetDietaryPreferencesInput = z.infer<typeof GetDietaryPreferencesInputSchema>;
 export type GetUserGoalsInput = z.infer<typeof GetUserGoalsInputSchema>;
