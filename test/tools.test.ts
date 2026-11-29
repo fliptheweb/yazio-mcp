@@ -294,3 +294,33 @@ test('get_user_fastings reads no countdown and no history as text', async () => 
 
   assert.equal(text, 'No fasting countdown is active.\n\nNo completed fasting periods.');
 });
+
+test('get_user_daily_nutrients adds the nutrients asked for to each day', async () => {
+  const { text } = await callTool(
+    'get_user_daily_nutrients',
+    { start: '2026-11-01', end: '2026-11-02', nutrients: ['nutrient.sugar'] },
+    {
+      '/nutrients-daily?start=2026-11-01&end=2026-11-02': [
+        { date: '2026-11-01', energy: 1800, carb: 200, protein: 90, fat: 60, energy_goal: 2000 },
+      ],
+      '/specific-nutrient-daily?start=2026-11-01&end=2026-11-02&nutrient=nutrient.sugar': { '2026-11-01': 40, '2026-11-02': 5 },
+    }
+  );
+
+  const days = JSON.parse(text.slice(text.indexOf('[')));
+  assert.deepEqual(days, [
+    { date: '2026-11-01', energy: 1800, carb: 200, protein: 90, fat: 60, energy_goal: 2000, 'nutrient.sugar': 40 },
+    { date: '2026-11-02', 'nutrient.sugar': 5 },
+  ]);
+});
+
+test('search_recipes loads each recipe it finds', async () => {
+  const recipe = { id: 'b1e0c7a4-0000-4000-8000-000000000001', name: 'Pasta', portion_count: 2, locale: 'en_US', nutrients: {}, servings: [] };
+  const { text, requests } = await callTool('search_recipes', { query: 'pasta', limit: 1 }, {
+    '/recipes/search?query=pasta&locale=en_US&size=1': [recipe.id],
+    [`/recipes/${recipe.id}`]: recipe,
+  });
+
+  assert.ok(text.includes('"name": "Pasta"'));
+  assert.equal(requests.length, 2);
+});

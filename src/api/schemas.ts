@@ -20,12 +20,17 @@ export const ServingNameSchema = z.enum([
   'bar', 'bottle', 'can', 'cup', 'each', 'glass', 'package', 'piece', 'portion', 'slice', 'tablespoon', 'tablet', 'teaspoon',
 ]);
 
-// Verified against POST /user/exercises; the API knows more names than these
+/**
+ * Training names verified against POST /user/exercises, partly by https://github.com/nichtlegacy/yazio-mcp.
+ * Yazio refuses unknown names as "does not represent a valid training", but knows more than these.
+ */
 export const TrainingNameSchema = z.enum([
-  'badminton', 'baseball', 'basketball', 'bowling', 'canoeing', 'climbing', 'cycling', 'darts', 'football',
-  'frisbee', 'golf', 'gymnastics', 'handball', 'hiit', 'hiking', 'hockey', 'hunting', 'kayaking', 'pilates',
-  'rowing', 'rugby', 'running', 'skiing', 'snowboarding', 'soccer', 'squash', 'stretching', 'surfing',
-  'swimming', 'tennis', 'trampoline', 'treadmill', 'volleyball', 'walking', 'yoga', 'zumba',
+  'badminton', 'baseball', 'basketball', 'bowling', 'calisthenics', 'canoeing', 'climbing', 'crosstrainer',
+  'cycling', 'darts', 'football', 'frisbee', 'functionaltraining', 'golf', 'gymnastics', 'handball', 'hiit',
+  'hiking', 'hockey', 'hunting', 'icehockey', 'inlineskating', 'kayaking', 'kickboxing', 'martialarts',
+  'mountainbiking', 'nordicwalking', 'pilates', 'rowing', 'rugby', 'running', 'sailing', 'skiing',
+  'snowboarding', 'soccer', 'squash', 'stairclimbing', 'strengthtraining', 'stretching', 'surfing',
+  'swimming', 'tennis', 'trampoline', 'treadmill', 'volleyball', 'walking', 'waterpolo', 'yoga', 'zumba',
 ]);
 
 export const NutrientsSchema = z.record(z.string(), z.number());
@@ -191,6 +196,7 @@ export const DailySummarySchema = z.looseObject({
   active_fasting_countdown_template_key: z.string().nullable(),
 });
 
+/** Also the history of the other body value types */
 export const WeightHistorySchema = z.array(z.looseObject({ date: DateTimeStringSchema, value: z.number() }));
 
 export const WeightEntrySchema = z.looseObject({
@@ -385,6 +391,9 @@ export const DailyNutrientsSchema = z.array(
     energy_goal: z.number(),
   }),
 );
+
+/** Days without entries are left out */
+export const DailyNutrientSchema = z.record(z.string(), z.number());
 
 export const FavoriteProductsSchema = z.array(
   z.looseObject({

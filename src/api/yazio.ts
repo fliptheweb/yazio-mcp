@@ -58,6 +58,16 @@ export class YazioApi {
   getWeightHistory = (start: string, end = today()) =>
     this.http.request('GET', '/user/bodyvalues/weight', { query: { start, end }, schema: S.WeightHistorySchema });
 
+  /**
+   * Every entry of one body value type between the dates, both included, newest first.
+   * Yazio does not check the type: an unknown one answers an empty list
+   */
+  getBodyValueHistory = (type: BodyValueType, start: string, end = today()) =>
+    this.http.request('GET', `/user/bodyvalues/${encodeURIComponent(type)}`, {
+      query: { start, end },
+      schema: S.WeightHistorySchema,
+    });
+
   /** Every body value of a day, by type */
   getBodyValues = (date = today()) =>
     this.http.request('GET', '/user/bodyvalues', { query: { date }, schema: S.BodyValuesSchema });
@@ -104,6 +114,16 @@ export class YazioApi {
   getDailyNutrients = (start: string, end = today()) =>
     this.http.request('GET', '/user/consumed-items/nutrients-daily', { query: { start, end }, schema: S.DailyNutrientsSchema });
 
+  /**
+   * One nutrient's total for each day of a date range that has entries, by date. Yazio does not
+   * check the key: an unknown one answers {}
+   */
+  getDailyNutrient = (nutrient: string, start: string, end = today()) =>
+    this.http.request('GET', '/user/consumed-items/specific-nutrient-daily', {
+      query: { start, end, nutrient },
+      schema: S.DailyNutrientSchema,
+    });
+
   /** Verified for products and simple products; presumably the same for recipe portions */
   removeConsumedItems = (ids: string[]) => this.http.request('DELETE', '/user/consumed-items', { body: ids });
 
@@ -130,6 +150,10 @@ export class YazioApi {
   /** The user's own recipes and Yazio recipes */
   getRecipe = (id: string) =>
     this.http.request('GET', `/recipes/${encodeURIComponent(id)}`, { schema: S.RecipeSchema });
+
+  /** Yazio recipes matching the query; IDs only */
+  searchRecipes = (query: string, locale: string, size?: number) =>
+    this.http.request('GET', '/recipes/search', { query: { query, locale, size }, schema: S.RecipeIdsSchema });
 
   getUserRecipeIds = () => this.http.request('GET', '/user/recipes', { schema: S.RecipeIdsSchema });
 

@@ -10,6 +10,8 @@ import {
   ServingNameSchema,
   TrainingNameSchema,
   BodyValueTypeSchema,
+  BasicNutrientsSchema,
+  ProductNutrientsSchema,
 } from './api/schemas.js';
 
 export { DaytimeSchema, ProductCategorySchema, ServingNameSchema };
@@ -73,6 +75,11 @@ export const GetUserGoalsOutputSchema = lenient(GoalsSchema);
 export const GetUserDailySummaryOutputSchema = lenient(DailySummarySchema);
 export const GetProductInputSchema = z.object({
   id: ProductIdSchema.describe('Product ID to get details for')
+});
+export const SearchRecipesInputSchema = z.object({
+  query: QueryStringSchema.describe('Search query, e.g. a dish or an ingredient'),
+  locale: z.string().default('en_US').optional().describe('Locale of the recipes (e.g. "en_US", "de_DE")'),
+  limit: z.number().int().min(1).max(20).default(5).optional().describe('Maximum number of recipes, each loaded with its own request'),
 });
 export const GetRecipeInputSchema = z.object({
   id: z.uuid().describe('Recipe ID, e.g. recipe_id of a recipe portion from get_user_consumed_items or an ID from get_user_recipes')
@@ -216,6 +223,11 @@ const OtherBodyValueTypeSchema = BodyValueTypeSchema.exclude(['weight']);
 export const GetUserBodyValuesInputSchema = z.object({
   date: DateStringSchema.optional().describe('The day to read (defaults to today)'),
 });
+export const GetUserBodyValueHistoryInputSchema = z.object({
+  type: BodyValueTypeSchema.describe('weight in kg, ratio.fat and ratio.muscle in %, glucoselevel in mg/dL, circumference.* in cm'),
+  start: DateStringSchema.describe('First date, included'),
+  end: DateStringSchema.optional().describe('Last date, included (defaults to today)'),
+});
 export const AddUserBodyValueInputSchema = z.object({
   type: OtherBodyValueTypeSchema.describe(
     'ratio.fat and ratio.muscle in %, glucoselevel in mg/dL, circumference.* in cm. Always these units, whatever units the app shows'
@@ -253,9 +265,17 @@ export const SetUserActivityInputSchema = z.object({
 }).refine((args) => args.steps !== undefined || args.energy !== undefined, {
   message: 'Provide steps, energy or both',
 });
+/** Nutrient keys besides energy and the macros, which get_user_daily_nutrients always returns */
+const ExtraNutrientKeySchema = z.enum(
+  Object.keys(ProductNutrientsSchema.shape).filter((key) => !(key in BasicNutrientsSchema.shape)) as [string, ...string[]]
+);
 export const GetUserDailyNutrientsInputSchema = z.object({
   start: DateStringSchema.describe('First date, included'),
   end: DateStringSchema.optional().describe('Last date, included (defaults to today)'),
+  nutrients: z
+    .array(ExtraNutrientKeySchema)
+    .optional()
+    .describe('More nutrients to add to each day, e.g. nutrient.sugar or nutrient.dietaryfiber; in grams. One extra request each'),
 });
 export const GetUserProductsInputSchema = EmptyInputSchema;
 export const DeleteUserProductInputSchema = z.object({
@@ -316,6 +336,8 @@ export type GetUserWeightHistoryInput = z.infer<typeof GetUserWeightHistoryInput
 export type GetWaterIntakeInput = z.infer<typeof GetWaterIntakeInputSchema>;
 export type SearchProductsInput = z.infer<typeof SearchProductsInputSchema>;
 export type GetProductInput = z.infer<typeof GetProductInputSchema>;
+export type SearchRecipesInput = z.infer<typeof SearchRecipesInputSchema>;
+export type GetUserBodyValueHistoryInput = z.infer<typeof GetUserBodyValueHistoryInputSchema>;
 export type GetRecipeInput = z.infer<typeof GetRecipeInputSchema>;
 export type DeleteUserRecipeInput = z.infer<typeof DeleteUserRecipeInputSchema>;
 export type GetUserExercisesInput = z.infer<typeof GetUserExercisesInputSchema>;

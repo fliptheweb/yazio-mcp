@@ -458,3 +458,25 @@ test('the user agent goes only to the API versions that check it', async () => {
     { url: 'v20/user/streak', userAgent: 'YAZIO/27.0.0' },
   ]);
 });
+
+test('endpoints from nichtlegacy/yazio-mcp', async () => {
+  const { api, apiCalls } = mockApi((c) => {
+    if (c.url.includes('/specific-nutrient-daily')) return json({ '2026-11-01': 42.5 });
+    if (c.url.includes('/recipes/search')) return json(['r1', 'r2']);
+    if (c.url.includes('/user/bodyvalues/ratio.fat')) return json([{ date: '2026-11-02 08:00:00', value: 18.2 }]);
+    return undefined;
+  });
+
+  assert.deepEqual(await api.getDailyNutrient('nutrient.sugar', '2026-11-01', '2026-11-07'), { '2026-11-01': 42.5 });
+  assert.deepEqual(await api.searchRecipes('pasta', 'de_DE', 3), ['r1', 'r2']);
+  assert.equal((await api.getBodyValueHistory('ratio.fat', '2026-11-01', '2026-11-07'))[0].value, 18.2);
+
+  assert.deepEqual(
+    apiCalls().map((c) => c.url.replace(API_BASE_URL, '')),
+    [
+      '/user/consumed-items/specific-nutrient-daily?start=2026-11-01&end=2026-11-07&nutrient=nutrient.sugar',
+      '/recipes/search?query=pasta&locale=de_DE&size=3',
+      '/user/bodyvalues/ratio.fat?start=2026-11-01&end=2026-11-07',
+    ],
+  );
+});
