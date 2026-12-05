@@ -693,13 +693,11 @@ class YazioMcpServer {
   }
 
   private async logWater({ date: when, add_ml }: LogWaterInput) {
-    // The day's total is its last entry, so a past day without a time is logged at its end
-    const date = when && when.length === DATE_LENGTH && when !== today() ? (`${when} 23:59:59` as DateTimeString) : dateTime(when);
-    const day = date.slice(0, DATE_LENGTH);
-    // Yazio stores the day's cumulative total, not single drinks
-    const current = (await this.client.getWaterIntake(day)).water_intake ?? 0;
-    await this.client.addWaterIntake([{ date, water_intake: Math.max(0, current + add_ml) }]);
-    const total = (await this.client.getWaterIntake(day)).water_intake ?? 0;
+    const date = dateTime(when);
+    // Yazio keeps one total for each day, and the last write sets it
+    const current = (await this.client.getWaterIntake(date.slice(0, DATE_LENGTH))).water_intake ?? 0;
+    const total = Math.max(0, current + add_ml);
+    await this.client.addWaterIntake([{ date, water_intake: total }]);
     return `Logged water. The day's total is now ${total} ml`;
   }
 

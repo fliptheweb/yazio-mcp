@@ -86,7 +86,7 @@ The instructions keep only when to use the server and the logging flow. The sche
 
 - `log_food` calculates the amount of a product from a serving and its quantity. Before, the model multiplied the serving amount from `get_product` by hand. For an unknown serving, the error lists the servings of the product.
 - `log_food`, `log_water`, `log_body_value` and `log_exercise` take an optional date. Without a date, the server uses the current time. A date without a time gets the current time of day. Before, `log_water`, `log_body_value` and `log_exercise` rejected a date without a time.
-- `log_water` takes only `add_ml`, and a negative amount corrects a wrong entry. Before, a second parameter set the day's total directly. A large negative amount can still lower the total to 0. The result reads the total again after the write, because Yazio uses the last entry of the day as its total. A past day without a time is logged at 23:59:59 for the same reason.
+- `log_water` takes only `add_ml`, and a negative amount corrects a wrong entry. Before, a second parameter set the day's total directly. A large negative amount can still lower the total to 0. Yazio keeps one water total for each day, and the last write sets it, whatever its time.
 - `log_food` returns the amount and the serving of each product entry, so the user can see how many grams were logged.
 - `set_note` keeps the fields that the call leaves out. This rule was in the code before; the instructions no longer repeat it.
 - `get_day` and `get_my_foods` still answer when one part fails. The failed part gets an `error` field.

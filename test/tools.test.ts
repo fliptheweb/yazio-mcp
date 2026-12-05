@@ -523,10 +523,13 @@ test('log_water corrects the total with a negative amount, down to 0', async () 
   assert.deepEqual(requests.find((r) => r.method === 'POST')!.body, [{ date: '2026-01-15 10:00:00', water_intake: 0 }]);
 });
 
-test('log_water logs a past day without a time at the end of the day', async () => {
-  const { requests } = await callTool('log_water', { date: '2026-01-15', add_ml: 250 }, {
+test('log_water adds to the day of a date without a time', async () => {
+  const { text, requests } = await callTool('log_water', { date: '2026-01-15', add_ml: 250 }, {
     '/user/water-intake?date=2026-01-15': { water_intake: 1000 },
   });
 
-  assert.equal(requests.find((r) => r.method === 'POST')!.body[0].date, '2026-01-15 23:59:59');
+  const entry = requests.find((r) => r.method === 'POST')!.body[0];
+  assert.match(entry.date, /^2026-01-15 \d{2}:\d{2}:\d{2}$/);
+  assert.equal(entry.water_intake, 1250);
+  assert.match(text, /1250 ml/);
 });
