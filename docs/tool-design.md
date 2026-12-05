@@ -86,7 +86,16 @@ The instructions keep only when to use the server and the logging flow. The sche
 
 - `log_food` calculates the amount of a product from a serving and its quantity. Before, the model multiplied the serving amount from `get_product` by hand. For an unknown serving, the error lists the servings of the product.
 - `log_food`, `log_water`, `log_body_value` and `log_exercise` take an optional date. Without a date, the server uses the current time. A date without a time gets the current time of day. Before, `log_water`, `log_body_value` and `log_exercise` rejected a date without a time.
-- `log_water` adds `add_ml` to the day's total, and `set_note` keeps the fields that the call leaves out. These rules were in the code before; the instructions no longer repeat them.
+- `log_water` takes only `add_ml`, and a negative amount corrects a wrong entry. Before, a second parameter overwrote the day's total, so one tool had two risk levels.
+- `set_note` keeps the fields that the call leaves out. This rule was in the code before; the instructions no longer repeat it.
+- `get_day` and `get_my_foods` still answer when one part fails. The failed part gets an `error` field.
+- `delete_entries` returns an error when any group of entries fails, and the message says which groups were deleted.
+
+Some things from the earlier server are left out on purpose:
+
+- The output schemas and `structuredContent` of product search, product, goals and daily summary. Text results are enough, and the schemas cost tokens.
+- A read of the last weight up to a date. `get_body_history` returns the entries newest first.
+- A separate read of the goals. `get_day` returns them in `summary.goals`.
 
 `update_diary_entry` still needs `daytime`, because Yazio requires it on each update, and the server cannot read the current meal from the entry ID alone.
 

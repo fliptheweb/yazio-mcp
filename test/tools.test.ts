@@ -485,3 +485,40 @@ test('log_body_value gives a date without time the current time of day', async (
 
   assert.match(requests.find((r) => r.method === 'POST')!.body.weight[0].date, /^2026-11-06 \d{2}:\d{2}:\d{2}$/);
 });
+
+test('get_day still answers when the note cannot be read', async () => {
+  const { text } = await quietly(() =>
+    callTool('get_day', { date: '2026-01-15' }, {
+      '/user/consumed-items?date=2026-01-15': { products: [], recipe_portions: [], simple_products: [] },
+      '/user/feeling?date=2026-01-15': new Response('', { status: 404 }),
+    })
+  );
+
+  const day = JSON.parse(text.slice(text.indexOf('{')));
+  assert.deepEqual(day.entries.products, []);
+  assert.match(day.note.error, /404/);
+});
+
+test('delete_entries reports which groups failed as an error', async () => {
+  const answer = await quietly(() =>
+    serve('delete_entries', {
+      entries: [
+        { type: 'food', id: 'b1e0c7a4-0000-4000-8000-000000000021' },
+        { type: 'exercise', id: 'b1e0c7a4-0000-4000-8000-000000000022' },
+      ],
+    }, { '/user/exercises/trainings': new Response('', { status: 500 }) })
+  );
+
+  assert.equal(answer.answer.result.isError, true);
+  assert.match(answer.answer.result.content[0].text, /Deleted 1 food entries/);
+  assert.match(answer.answer.result.content[0].text, /Failed to delete the exercise entries/);
+});
+
+test('log_water corrects the total with a negative amount, down to 0', async () => {
+  const { text, requests } = await callTool('log_water', { date: '2026-01-15 10:00:00', add_ml: -500 }, {
+    '/user/water-intake?date=2026-01-15': { water_intake: 300 },
+  });
+
+  assert.deepEqual(requests.find((r) => r.method === 'POST')!.body, [{ date: '2026-01-15 10:00:00', water_intake: 0 }]);
+  assert.match(text, /0 ml/);
+});

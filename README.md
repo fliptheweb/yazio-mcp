@@ -115,7 +115,7 @@ Claude searches each food and logs the whole meal with one `log_food` call.
 | **📝 Diary** | | |
 | `log_food` | Log every food of a meal in one call: products (with an amount or a serving), recipe portions, saved meals and quick entries | `daytime`, `entries`, `date` (optional) |
 | `update_diary_entry` | Change the amount, serving or meal of a diary entry | `id`, `daytime`, `amount` or `portion_count` |
-| `log_water` | Add water, or correct the day's total | `add_ml` or `water_intake`, `date` (optional) |
+| `log_water` | Add water to the day's total; a negative amount corrects a wrong entry | `add_ml`, `date` (optional) |
 | `log_body_value` | Log weight, body fat, muscle, blood glucose, a circumference or blood pressure, in metric units | `type`, `value`, `date` (optional) |
 | `update_body_value` | Change a weight or body value entry | `id`, `value` or `systolic` and `diastolic` |
 | `log_exercise` | Log a Yazio training or a custom exercise | `name`, `duration`, `energy`, `date` (optional) |

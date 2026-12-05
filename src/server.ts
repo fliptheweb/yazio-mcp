@@ -298,7 +298,7 @@ class YazioMcpServer {
       {
         title: 'Log Water',
         description:
-          "Log water: add_ml adds the amount drunk to the day's total. To correct the day's total, pass water_intake as the corrected absolute total instead.",
+          "Log water: add_ml adds the amount drunk to the day's total. Returns the new total.",
         inputSchema: LogWaterInputSchema,
         annotations: ADD,
       },
@@ -518,8 +518,8 @@ class YazioMcpServer {
     const [summary, items, exercises, note] = await Promise.all([
       this.client.getDailySummary(date),
       this.client.getConsumedItems(date),
-      this.client.getExercises(date),
-      this.client.getFeeling(date),
+      this.client.getExercises(date).catch((error) => ({ error: String(error) })),
+      this.client.getFeeling(date).catch((error) => ({ error: String(error) })),
     ]);
     const [products, recipe_portions] = await Promise.all([this.withNames(items.products), this.withNames(items.recipe_portions)]);
     return json(`Diary of ${date}:`, { summary, entries: { ...items, products, recipe_portions }, exercises, note });
@@ -567,17 +567,25 @@ class YazioMcpServer {
   private async getMyFoods({ sources, limit, date, daytime }: GetMyFoodsInput) {
     const read = {
       recent: async () => this.withNames(await this.client.getLatestConsumedItems(limit ?? DEFAULT_RECENT_ITEMS)),
-      suggested: async () => (await this.client.getSuggestedProducts(daytime ?? 'breakfast', date)).slice(0, limit),
+      suggested: async () => this.withNames((await this.client.getSuggestedProducts(daytime ?? 'breakfast', date)).slice(0, limit)),
       favorites: () => this.getFavorites(),
       own_products: async () => {
         // A product has no id field of its own
         const ids = await this.client.getUserProductIds();
-        return inBatches(ids, async (id) => ({ id, ...(await this.client.getProduct(id)) }));
+        const products = await inBatches(ids, (id) => this.client.getProduct(id).then((product) => ({ id, ...product })).catch(() => null));
+        return products.filter((product) => product !== null);
       },
-      meals: () => this.client.getMeals(),
-      recipes: async () => inBatches(await this.client.getUserRecipeIds(), (id) => this.client.getRecipe(id)),
+      meals: async () =>
+        Promise.all((await this.client.getMeals()).map(async (meal) => ({ ...meal, products: await this.withNames(meal.products) }))),
+      recipes: async () => {
+        const recipes = await inBatches(await this.client.getUserRecipeIds(), (id) => this.client.getRecipe(id).catch(() => null));
+        return recipes.filter((recipe) => recipe !== null);
+      },
     };
-    const parts = await Promise.all(sources.map(async (source) => [source, await read[source]()] as const));
+    // One source that fails must not hide the others
+    const parts = await Promise.all(
+      sources.map(async (source) => [source, await read[source]().catch((error) => ({ error: String(error) }))] as const),
+    );
     return json('My foods:', Object.fromEntries(parts));
   }
 
@@ -677,10 +685,11 @@ class YazioMcpServer {
     return `Updated diary entry ${id}`;
   }
 
-  private async logWater({ date: when, add_ml, water_intake }: LogWaterInput) {
+  private async logWater({ date: when, add_ml }: LogWaterInput) {
     const date = dateTime(when);
     // Yazio stores the day's cumulative total, not single drinks
-    const total = add_ml !== undefined ? ((await this.client.getWaterIntake(date.slice(0, DATE_LENGTH))).water_intake ?? 0) + add_ml : water_intake!;
+    const current = (await this.client.getWaterIntake(date.slice(0, DATE_LENGTH))).water_intake ?? 0;
+    const total = Math.max(0, current + add_ml);
     await this.client.addWaterIntake([{ date, water_intake: total }]);
     return `Logged water. New daily total: ${total} ml`;
   }
@@ -718,7 +727,7 @@ class YazioMcpServer {
         ? `Deleted ${deletion.ids.length} ${deletion.type} entries`
         : `Failed to delete the ${deletion.type} entries ${deletion.ids.join(', ')}: ${result.reason}`;
     });
-    if (results.every((result) => result.status === 'rejected')) throw new Error(lines.join('\n'));
+    if (results.some((result) => result.status === 'rejected')) throw new Error(lines.join('\n'));
     return lines.join('\n');
   }
 
@@ -808,9 +817,9 @@ class YazioMcpServer {
       await this.client.removeFavoriteProduct(id);
     } else {
       // A recipe favorite is removed by its own ID, not the recipe_id
-      const favorite = (await this.client.getFavoriteRecipes()).find((item) => item.recipe_id === id);
-      if (!favorite) throw new Error(`Recipe ${id} is not a favorite`);
-      await this.client.removeFavoriteRecipe(favorite.id);
+      const favorites = (await this.client.getFavoriteRecipes()).filter((item) => item.recipe_id === id);
+      if (favorites.length === 0) throw new Error(`Recipe ${id} is not a favorite`);
+      await Promise.all(favorites.map((favorite) => this.client.removeFavoriteRecipe(favorite.id)));
     }
     return `Removed ${type} ${id} from the favorites`;
   }

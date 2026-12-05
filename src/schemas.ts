@@ -143,10 +143,11 @@ export const UpdateDiaryEntryInputSchema = z.object({
 
 export const LogWaterInputSchema = z.object({
   date: WhenSchema,
-  add_ml: z.number().int().positive().optional().describe('Amount drunk in ml; the server adds it to the day\'s total. Provide this or water_intake'),
-  water_intake: z.number().int().nonnegative().optional().describe('Corrected absolute daily total in ml (0 is allowed). Provide this or add_ml'),
-}).refine((args) => (args.add_ml === undefined) !== (args.water_intake === undefined), {
-  message: 'Provide either add_ml or water_intake',
+  add_ml: z
+    .number()
+    .int()
+    .refine((ml) => ml !== 0, { message: 'add_ml must not be 0' })
+    .describe("Water drunk in ml, added to the day's total. A negative amount corrects a wrong entry; the total stays at 0 or more"),
 });
 
 export const LogBodyValueInputSchema = z.object({
