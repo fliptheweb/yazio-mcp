@@ -177,8 +177,8 @@ export interface AddExercisesDto {
  * POST /user/water-intake, found in https://github.com/juriadams/yazio/issues/3:
  * - the body is a bare array of entries, not wrapped in an object;
  * - `date` must include the time ("YYYY-MM-DD HH:mm:ss"), a date alone is rejected;
- * - `water_intake` is a number in ml (not "250ml") and cumulative: the day's total at that time,
- *   so the last entry of a day is its total.
+ * - `water_intake` is a number in ml (not "250ml") and is the day's total. Yazio keeps one total for
+ *   each day, and the last write sets it, whatever its time (live-checked 2026-12-05).
  */
 export interface WaterIntakeEntry {
   date: DateTimeString;

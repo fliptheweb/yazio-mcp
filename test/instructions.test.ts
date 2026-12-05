@@ -34,6 +34,6 @@ test('a client is told when to use the tools, also without the word Yazio', asyn
     assert.ok(instructions.includes(topic), `instructions mention ${topic}`);
   }
   // The how-to part is still there
-  assert.match(instructions, /Logging food: search_products/);
+  assert.match(instructions, /Logging food: search_foods/);
   assert.match(serverInfo.description, /food, calories, water, weight/);
 });
