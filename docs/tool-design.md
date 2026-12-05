@@ -7,7 +7,7 @@ This document explains why the server has 25 tools and how they are organized. I
 | Measure | Before | After |
 |---|---|---|
 | Tools | 54 | 25 |
-| Size of the `tools/list` result | 57,814 characters, about 14,500 tokens | 34,562 characters, about 8,600 tokens |
+| Size of the `tools/list` result | 57,814 characters, about 14,500 tokens | 34,567 characters, about 8,600 tokens |
 | Size of the server instructions | 2,774 characters | 640 characters |
 | Prompts | 3 | 0 |
 | Calls to log "two eggs, toast and a coffee" | 9 (search, get product, add, for each food) | 4 (3 searches, 1 `log_food`) |
@@ -86,7 +86,8 @@ The instructions keep only when to use the server and the logging flow. The sche
 
 - `log_food` calculates the amount of a product from a serving and its quantity. Before, the model multiplied the serving amount from `get_product` by hand. For an unknown serving, the error lists the servings of the product.
 - `log_food`, `log_water`, `log_body_value` and `log_exercise` take an optional date. Without a date, the server uses the current time. A date without a time gets the current time of day. Before, `log_water`, `log_body_value` and `log_exercise` rejected a date without a time.
-- `log_water` takes only `add_ml`, and a negative amount corrects a wrong entry. Before, a second parameter overwrote the day's total, so one tool had two risk levels.
+- `log_water` takes only `add_ml`, and a negative amount corrects a wrong entry. Before, a second parameter set the day's total directly. A large negative amount can still lower the total to 0. The result reads the total again after the write, because Yazio uses the last entry of the day as its total. A past day without a time is logged at 23:59:59 for the same reason.
+- `log_food` returns the amount and the serving of each product entry, so the user can see how many grams were logged.
 - `set_note` keeps the fields that the call leaves out. This rule was in the code before; the instructions no longer repeat it.
 - `get_day` and `get_my_foods` still answer when one part fails. The failed part gets an `error` field.
 - `delete_entries` returns an error when any group of entries fails, and the message says which groups were deleted.
@@ -133,4 +134,4 @@ Some things from the earlier server are left out on purpose:
 
 - **Result size.** Most tools return the raw API JSON. `get_day` is the largest result. A later change can drop fields that the model does not need.
 - **Evaluation.** A test checks the tool count, the annotations and the size of the tool list. An evaluation with a model and realistic requests does not exist yet.
-- **Today for a remote server.** `get_day` without a date uses the date of the server, which can differ from the date of the user.
+- **Time zone for a remote server.** `get_day` without a date and the `log_*` tools without a date use the clock of the server. For the stdio server this is the clock of the user. A remote server must use the time zone of the user.

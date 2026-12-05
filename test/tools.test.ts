@@ -454,7 +454,7 @@ test('every tool that changes data says so in its annotations', async () => {
 });
 
 test('log_food calculates the amount from a serving of the product', async () => {
-  const { posted } = await quietly(() =>
+  const { posted, text } = await quietly(() =>
     callTool(
       'log_food',
       { daytime: 'snack', entries: [{ type: 'product', product_id: '9dd69912-becf-11e6-8839-e0071b8a8723', serving: 'piece', serving_quantity: 2 }] },
@@ -464,6 +464,7 @@ test('log_food calculates the amount from a serving of the product', async () =>
 
   const entry = (posted[0] as any).products[0];
   assert.equal(entry.amount, 110);
+  assert.match(text, /"amount": 110/);
   assert.match(entry.date, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
 });
 
@@ -515,10 +516,17 @@ test('delete_entries reports which groups failed as an error', async () => {
 });
 
 test('log_water corrects the total with a negative amount, down to 0', async () => {
-  const { text, requests } = await callTool('log_water', { date: '2026-01-15 10:00:00', add_ml: -500 }, {
+  const { requests } = await callTool('log_water', { date: '2026-01-15 10:00:00', add_ml: -500 }, {
     '/user/water-intake?date=2026-01-15': { water_intake: 300 },
   });
 
   assert.deepEqual(requests.find((r) => r.method === 'POST')!.body, [{ date: '2026-01-15 10:00:00', water_intake: 0 }]);
-  assert.match(text, /0 ml/);
+});
+
+test('log_water logs a past day without a time at the end of the day', async () => {
+  const { requests } = await callTool('log_water', { date: '2026-01-15', add_ml: 250 }, {
+    '/user/water-intake?date=2026-01-15': { water_intake: 1000 },
+  });
+
+  assert.equal(requests.find((r) => r.method === 'POST')!.body[0].date, '2026-01-15 23:59:59');
 });

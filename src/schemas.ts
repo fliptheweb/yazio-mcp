@@ -95,7 +95,7 @@ const FoodEntrySchema = z
   .object({
     type: z.enum(['product', 'recipe', 'meal', 'quick']).describe('product: a product with an amount; recipe: portions of a recipe; meal: every item of a saved meal; quick: a name with total nutrition, without a product'),
     product_id: IdSchema.optional().describe('product: from search_foods, get_my_foods or create_product'),
-    amount: z.number().positive().optional().describe('product: amount in g or ml. Leave it out with a serving: the server calculates it'),
+    amount: z.number().positive().optional().describe('product: amount in g or ml, e.g. the amount of the serving from search_foods. Leave it out only when you know the serving but not its size: the server then calculates it'),
     serving: ServingTypeSchema.optional().describe('product: a serving of the product, e.g. piece; pass with serving_quantity'),
     serving_quantity: ServingQuantitySchema.optional(),
     recipe_id: IdSchema.optional().describe('recipe: from search_foods or get_my_foods'),

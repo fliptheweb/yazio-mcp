@@ -117,7 +117,8 @@ const pad = (n: number) => String(n).padStart(2, '0');
 function dateTime(when?: string): DateTimeString {
   if (when && when.length > DATE_LENGTH) return when as DateTimeString;
   const now = new Date();
-  return `${when ?? today()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}` as DateTimeString;
+  const date = when ?? `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return `${date} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}` as DateTimeString;
 }
 
 const json = (title: string, data: unknown) => `${title}\n\n${JSON.stringify(data, null, JSON_INDENT)}`;
@@ -274,7 +275,7 @@ class YazioMcpServer {
       {
         title: 'Log Food',
         description:
-          'Log every food of one meal in one call: products with an amount, recipe portions, all items of a saved meal, or quick entries with a name and total nutrition. Returns the ID of each new entry.',
+          'Log every food of one meal in one call: products with an amount or a serving, recipe portions, all items of a saved meal, or quick entries with a name and total nutrition. Returns the ID of each new entry, and the amount of each product.',
         inputSchema: LogFoodInputSchema,
         annotations: ADD,
       },
@@ -298,7 +299,7 @@ class YazioMcpServer {
       {
         title: 'Log Water',
         description:
-          "Log water: add_ml adds the amount drunk to the day's total. Returns the new total.",
+          "Log water: add_ml adds the amount drunk to the day's total; a negative amount corrects a wrong entry. Returns the day's total.",
         inputSchema: LogWaterInputSchema,
         annotations: ADD,
       },
@@ -572,14 +573,15 @@ class YazioMcpServer {
       own_products: async () => {
         // A product has no id field of its own
         const ids = await this.client.getUserProductIds();
-        const products = await inBatches(ids, (id) => this.client.getProduct(id).then((product) => ({ id, ...product })).catch(() => null));
-        return products.filter((product) => product !== null);
+        return inBatches(ids, (id) =>
+          this.client.getProduct(id).then((product) => ({ id, ...product }), (error) => ({ id, error: String(error) })),
+        );
       },
       meals: async () =>
         Promise.all((await this.client.getMeals()).map(async (meal) => ({ ...meal, products: await this.withNames(meal.products) }))),
       recipes: async () => {
-        const recipes = await inBatches(await this.client.getUserRecipeIds(), (id) => this.client.getRecipe(id).catch(() => null));
-        return recipes.filter((recipe) => recipe !== null);
+        const ids = await this.client.getUserRecipeIds();
+        return inBatches(ids, (id) => this.client.getRecipe(id).catch((error) => ({ id, error: String(error) })));
       },
     };
     // One source that fails must not hide the others
@@ -658,7 +660,12 @@ class YazioMcpServer {
     });
     return json(
       `Logged ${logged.length} entries for ${daytime} on ${date}:`,
-      logged.map(({ type, item, meal }) => ({ type, id: item.id, ...(meal && { meal }) })),
+      logged.map(({ type, item, meal }) => ({
+        type,
+        id: item.id,
+        ...(meal && { meal }),
+        ...('amount' in item && { amount: item.amount, serving: item.serving, serving_quantity: item.serving_quantity }),
+      })),
     );
   }
 
@@ -686,12 +693,14 @@ class YazioMcpServer {
   }
 
   private async logWater({ date: when, add_ml }: LogWaterInput) {
-    const date = dateTime(when);
+    // The day's total is its last entry, so a past day without a time is logged at its end
+    const date = when && when.length === DATE_LENGTH && when !== today() ? (`${when} 23:59:59` as DateTimeString) : dateTime(when);
+    const day = date.slice(0, DATE_LENGTH);
     // Yazio stores the day's cumulative total, not single drinks
-    const current = (await this.client.getWaterIntake(date.slice(0, DATE_LENGTH))).water_intake ?? 0;
-    const total = Math.max(0, current + add_ml);
-    await this.client.addWaterIntake([{ date, water_intake: total }]);
-    return `Logged water. New daily total: ${total} ml`;
+    const current = (await this.client.getWaterIntake(day)).water_intake ?? 0;
+    await this.client.addWaterIntake([{ date, water_intake: Math.max(0, current + add_ml) }]);
+    const total = (await this.client.getWaterIntake(day)).water_intake ?? 0;
+    return `Logged water. The day's total is now ${total} ml`;
   }
 
   private async logBodyValue({ type, date: when, value, systolic, diastolic }: LogBodyValueInput) {
