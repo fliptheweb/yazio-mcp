@@ -20,10 +20,10 @@ const servingPair = {
   message: 'Pass serving and serving_quantity together, or neither',
 };
 
-// "YYYY-MM-DD HH:mm:ss" keeps the time, date only logs it at 00:00
-const ConsumedAtSchema = z
+const WhenSchema = z
   .union([DateStringSchema, DateTimeStringSchema])
-  .describe('Date and time when the food was eaten, "YYYY-MM-DD HH:mm:ss" (e.g. "2025-12-18 12:30:00"), or date only (logged at 00:00)');
+  .optional()
+  .describe('"YYYY-MM-DD HH:mm:ss", or a date, which gets the current time of day. Defaults to now');
 
 const MAX_SEARCH_RESULTS = 20;
 const MAX_RECENT_ITEMS = 500;
@@ -95,8 +95,8 @@ const FoodEntrySchema = z
   .object({
     type: z.enum(['product', 'recipe', 'meal', 'quick']).describe('product: a product with an amount; recipe: portions of a recipe; meal: every item of a saved meal; quick: a name with total nutrition, without a product'),
     product_id: IdSchema.optional().describe('product: from search_foods, get_my_foods or create_product'),
-    amount: z.number().positive().optional().describe('product: amount in base units (g or ml); for a serving, the serving amount times serving_quantity'),
-    serving: ServingTypeSchema.optional().describe('product: serving type, e.g. piece; pass with serving_quantity'),
+    amount: z.number().positive().optional().describe('product: amount in g or ml. Leave it out with a serving: the server calculates it'),
+    serving: ServingTypeSchema.optional().describe('product: a serving of the product, e.g. piece; pass with serving_quantity'),
     serving_quantity: ServingQuantitySchema.optional(),
     recipe_id: IdSchema.optional().describe('recipe: from search_foods or get_my_foods'),
     portion_count: z.number().positive().optional().describe('recipe: number of portions, e.g. 1 or 0.5'),
@@ -110,7 +110,9 @@ const FoodEntrySchema = z
   .superRefine((entry, ctx) => {
     const fail = (message: string) => ctx.addIssue({ code: 'custom', message });
     if (entry.type === 'product') {
-      if (!entry.product_id || entry.amount === undefined) fail('A product entry needs product_id and amount');
+      if (!entry.product_id || (entry.amount === undefined && entry.serving === undefined)) {
+        fail('A product entry needs product_id, and amount or serving with serving_quantity');
+      }
       if (!servingPair.check(entry)) fail(servingPair.message);
     }
     if (entry.type === 'recipe' && (!entry.recipe_id || entry.portion_count === undefined)) fail('A recipe entry needs recipe_id and portion_count');
@@ -118,15 +120,15 @@ const FoodEntrySchema = z
     if (entry.type === 'quick' && (!entry.name || entry.energy === undefined)) fail('A quick entry needs name and energy');
   });
 export const LogFoodInputSchema = z.object({
-  date: ConsumedAtSchema,
-  daytime: DaytimeSchema.describe('Meal: breakfast, lunch, dinner or snack'),
+  date: WhenSchema,
+  daytime: DaytimeSchema,
   entries: z.array(FoodEntrySchema).min(1).describe('Every food of the meal, in one call'),
 });
 export type FoodEntry = z.infer<typeof FoodEntrySchema>;
 
 export const UpdateDiaryEntryInputSchema = z.object({
   id: IdSchema.describe('Entry ID from get_day (not its product_id or recipe_id)'),
-  daytime: DaytimeSchema.describe('Meal of the entry; pass its current meal to keep it'),
+  daytime: DaytimeSchema.describe('Meal of the entry; Yazio needs it, so pass its current meal to keep it'),
   amount: z.number().positive().optional().describe('New amount in base units (g or ml); for a product entry'),
   serving: ServingTypeSchema.optional().describe('Serving of the new amount; without it the entry has no serving'),
   serving_quantity: ServingQuantitySchema.optional(),
@@ -140,7 +142,7 @@ export const UpdateDiaryEntryInputSchema = z.object({
 );
 
 export const LogWaterInputSchema = z.object({
-  date: DateTimeStringSchema.describe('Date and time, "YYYY-MM-DD HH:mm:ss"'),
+  date: WhenSchema,
   add_ml: z.number().int().positive().optional().describe('Amount drunk in ml; the server adds it to the day\'s total. Provide this or water_intake'),
   water_intake: z.number().int().nonnegative().optional().describe('Corrected absolute daily total in ml (0 is allowed). Provide this or add_ml'),
 }).refine((args) => (args.add_ml === undefined) !== (args.water_intake === undefined), {
@@ -149,7 +151,7 @@ export const LogWaterInputSchema = z.object({
 
 export const LogBodyValueInputSchema = z.object({
   type: BodyValueTypeSchema.describe(`${BODY_UNITS}. Always these units, whatever units the app shows`),
-  date: DateTimeStringSchema.describe('Date and time of the measurement, "YYYY-MM-DD HH:mm:ss"'),
+  date: WhenSchema,
   value: z.number().positive().optional().describe('The measurement; for every type but bloodpressure'),
   systolic: z.number().positive().optional().describe('Systolic pressure in mmHg; only for bloodpressure'),
   diastolic: z.number().positive().optional().describe('Diastolic pressure in mmHg; only for bloodpressure'),
@@ -175,7 +177,7 @@ export const UpdateBodyValueInputSchema = z.object({
 );
 
 export const LogExerciseInputSchema = z.object({
-  date: DateTimeStringSchema.describe('Start date and time, "YYYY-MM-DD HH:mm:ss"'),
+  date: WhenSchema.describe('Start: "YYYY-MM-DD HH:mm:ss", or a date, which gets the current time of day. Defaults to now'),
   name: z
     .union([TrainingNameSchema, z.string().min(1)])
     .describe('A Yazio training: one of the listed names, or another training name, which the API may reject. With custom: true, any name'),

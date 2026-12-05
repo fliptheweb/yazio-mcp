@@ -98,7 +98,7 @@ Claude searches each food and logs the whole meal with one `log_food` call.
 
 ## 🛠️ Available Tools
 
-25 tools, grouped by what you want to do. Each tool either only reads, or changes your data, so your client can ask you before a change.
+25 tools, grouped by what you want to do. Each tool either only reads, or changes your data, so your client can ask you before a change. Dates are optional on the `log_*` tools: without a date, the entry gets the current time.
 
 | Tool | Description | Key Parameters |
 |------|-------------|----------------|
@@ -113,12 +113,12 @@ Claude searches each food and logs the whole meal with one `log_food` call.
 | `get_my_foods` | Recent and suggested foods, favorites, own products, saved meals and own recipes | `sources` |
 | | | |
 | **📝 Diary** | | |
-| `log_food` | Log every food of a meal in one call: products, recipe portions, saved meals and quick entries | `date`, `daytime`, `entries` |
+| `log_food` | Log every food of a meal in one call: products (with an amount or a serving), recipe portions, saved meals and quick entries | `daytime`, `entries`, `date` (optional) |
 | `update_diary_entry` | Change the amount, serving or meal of a diary entry | `id`, `daytime`, `amount` or `portion_count` |
-| `log_water` | Add water, or correct the day's total | `date`, `add_ml` or `water_intake` |
-| `log_body_value` | Log weight, body fat, muscle, blood glucose, a circumference or blood pressure, in metric units | `type`, `date`, `value` |
+| `log_water` | Add water, or correct the day's total | `add_ml` or `water_intake`, `date` (optional) |
+| `log_body_value` | Log weight, body fat, muscle, blood glucose, a circumference or blood pressure, in metric units | `type`, `value`, `date` (optional) |
 | `update_body_value` | Change a weight or body value entry | `id`, `value` or `systolic` and `diastolic` |
-| `log_exercise` | Log a Yazio training or a custom exercise | `date`, `name`, `duration`, `energy` |
+| `log_exercise` | Log a Yazio training or a custom exercise | `name`, `duration`, `energy`, `date` (optional) |
 | `set_activity` | Set the day's total steps or activity energy (replaces the day's values) | `date`, `steps`, `energy` |
 | `set_note` | Set the diary note and/or feeling tags of a day; `note: null` and `tags: []` clear it | `date`, `note`, `tags` |
 | `set_goals` | Change some of your daily goals from a date on | `goals`, `date` (optional) |

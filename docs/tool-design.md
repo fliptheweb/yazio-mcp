@@ -7,7 +7,8 @@ This document explains why the server has 25 tools and how they are organized. I
 | Measure | Before | After |
 |---|---|---|
 | Tools | 54 | 25 |
-| Size of the `tools/list` result | 57,814 characters, about 14,500 tokens | 33,568 characters, about 8,400 tokens |
+| Size of the `tools/list` result | 57,814 characters, about 14,500 tokens | 34,562 characters, about 8,600 tokens |
+| Size of the server instructions | 2,774 characters | 640 characters |
 | Prompts | 3 | 0 |
 | Calls to log "two eggs, toast and a coffee" | 9 (search, get product, add, for each food) | 4 (3 searches, 1 `log_food`) |
 | Calls for a day overview with exercises and the note | 4 | 1 (`get_day`) |
@@ -78,6 +79,16 @@ Some merges were not done, because they would mix two risk levels or give one pa
 - `log_food` takes a flat entry with a `type` field, in place of a union of four schemas. The server checks each entry and tells the model which field is missing.
 
 The logging flow uses the default serving that `search_foods` returns, so `get_food` is necessary only for another serving. The 3 prompts are removed: few clients show them, and the instructions give the same steps. The 4 resources stay.
+
+### Logic in the tools, not in the instructions
+
+The instructions keep only when to use the server and the logging flow. The schemas and the annotations give the rest: date formats, meal names, units, which ID to use, and which tools change data. Some rules that the model had to follow are now server code:
+
+- `log_food` calculates the amount of a product from a serving and its quantity. Before, the model multiplied the serving amount from `get_product` by hand. For an unknown serving, the error lists the servings of the product.
+- `log_food`, `log_water`, `log_body_value` and `log_exercise` take an optional date. Without a date, the server uses the current time. A date without a time gets the current time of day. Before, `log_water`, `log_body_value` and `log_exercise` rejected a date without a time.
+- `log_water` adds `add_ml` to the day's total, and `set_note` keeps the fields that the call leaves out. These rules were in the code before; the instructions no longer repeat them.
+
+`update_diary_entry` still needs `daytime`, because Yazio requires it on each update, and the server cannot read the current meal from the entry ID alone.
 
 ### Map from the earlier tools
 

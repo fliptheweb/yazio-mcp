@@ -406,7 +406,7 @@ test('log_food sends products, quick entries and recipe portions of one meal in 
   assert.equal(text.match(UUID)!.length, 3);
 });
 
-test('log_food refuses a product entry without an amount', async () => {
+test('log_food refuses a product entry without an amount or a serving', async () => {
   const answer = await callToolRaw('log_food', {
     date: '2026-01-15',
     daytime: 'lunch',
@@ -414,7 +414,7 @@ test('log_food refuses a product entry without an amount', async () => {
   });
 
   assert.equal(answer.result.isError, true);
-  assert.match(answer.result.content[0].text, /product_id and amount/);
+  assert.match(answer.result.content[0].text, /product_id, and amount or serving/);
 });
 
 test('delete_entries sends each type of entry to its own endpoint', async () => {
@@ -451,4 +451,37 @@ test('every tool that changes data says so in its annotations', async () => {
   assert.equal(tools.length, 25);
   assert.deepEqual(readOnly, tools.filter((tool) => /^(get_|search_)/.test(tool.name)).map((tool) => tool.name));
   assert.ok(JSON.stringify(tools).length < 36000, 'the tool list stays small');
+});
+
+test('log_food calculates the amount from a serving of the product', async () => {
+  const { posted } = await quietly(() =>
+    callTool(
+      'log_food',
+      { daytime: 'snack', entries: [{ type: 'product', product_id: '9dd69912-becf-11e6-8839-e0071b8a8723', serving: 'piece', serving_quantity: 2 }] },
+      { '/products/9dd69912-becf-11e6-8839-e0071b8a8723': { name: 'Egg', servings: [{ serving: 'piece', amount: 55 }], nutrients: {} } },
+    )
+  );
+
+  const entry = (posted[0] as any).products[0];
+  assert.equal(entry.amount, 110);
+  assert.match(entry.date, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+});
+
+test('log_food names the servings of a product when the serving is unknown', async () => {
+  const answer = await quietly(() =>
+    serve(
+      'log_food',
+      { daytime: 'snack', entries: [{ type: 'product', product_id: '9dd69912-becf-11e6-8839-e0071b8a8723', serving: 'cup', serving_quantity: 1 }] },
+      { '/products/9dd69912-becf-11e6-8839-e0071b8a8723': { name: 'Egg', servings: [{ serving: 'piece', amount: 55 }], nutrients: {} } },
+    )
+  );
+
+  assert.equal(answer.answer.result.isError, true);
+  assert.match(answer.answer.result.content[0].text, /Egg has no serving "cup"\. Its servings: piece/);
+});
+
+test('log_body_value gives a date without time the current time of day', async () => {
+  const { requests } = await callTool('log_body_value', { type: 'weight', date: '2026-11-06', value: 78 });
+
+  assert.match(requests.find((r) => r.method === 'POST')!.body.weight[0].date, /^2026-11-06 \d{2}:\d{2}:\d{2}$/);
 });

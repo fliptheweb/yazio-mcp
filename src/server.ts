@@ -60,6 +60,7 @@ import {
   YazioApi,
   today,
   type ConsumedProductDto,
+  type DateTimeString,
   type ConsumedRecipePortionDto,
   type ConsumedSimpleProductDto,
   type CreateUserRecipeDto,
@@ -71,22 +72,11 @@ import {
 const require = createRequire(import.meta.url);
 const { version } = require('../package.json') as { version: string };
 
-const SERVER_INSTRUCTIONS = `Access to the signed-in user's Yazio nutrition and fitness data via an unofficial API.
+const SERVER_INSTRUCTIONS = `The signed-in user's Yazio food and body diary, through an unofficial API.
 
-When to use: Yazio is the user's food and body diary. Use these tools whenever the user talks about what they ate or drank, calories, macros (protein, fat, carbs), water, weight, body measurements, exercise or their nutrition goals, even when they don't name Yazio. A plain "I had two eggs for breakfast" or "track my lunch" means: log it. Questions such as "how much protein today?" or "am I under my calories?" mean: read get_day first, then answer. Short or spoken requests count too; when the food, amount or meal is unclear, ask or make a reasonable estimate and say so.
+When to use: whenever the user talks about what they ate or drank, calories, macros, water, weight, body measurements, exercise or nutrition goals, even when they don't name Yazio. "I had two eggs for breakfast" means: log it. "How much protein today?" means: read get_day, then answer. When the food, amount or meal is unclear, ask, or estimate and say so.
 
-Conventions:
-- Dates are YYYY-MM-DD; diary, water, body and exercise entries also take "YYYY-MM-DD HH:mm:ss". Amounts are in base units, grams (g) or milliliters (ml).
-- daytime (meal) is one of: breakfast, lunch, dinner, snack.
-- get_* and search_foods only read; every other tool changes the user's data.
-
-Logging food: search_foods for each food. A search result already has a default serving (serving, serving_quantity, amount in base units); use it when it fits, and call get_food only for other servings. Then log every food of the meal with one log_food call. For a saved meal or a usual food, look in get_my_foods first. For food that isn't in the database, use a quick entry for a one-off, or create_product for something eaten again.
-
-Changing the diary: get_day gives each entry's id (not its product_id) for update_diary_entry and delete_entries. A quick entry can't be updated: delete it and log it again.
-
-Overviews: get_day for one day (entries with names and nutrients, totals, goals, water, steps, exercises, note); get_nutrition_history for daily totals over a date range.
-
-Body values (weight, body fat, muscle, blood glucose, circumferences, blood pressure) are always metric, whatever units the app shows.`;
+Logging food: search_foods for each food (get_my_foods first for food the user eats often), then log the whole meal with one log_food call. Use a quick entry for a one-off food that is not in the database.`;
 
 const LOOKUPS_AT_ONCE = 8;
 const DEFAULT_RECIPE_RESULTS = 5;
@@ -119,6 +109,15 @@ function basicNutrients(perUnit: Record<string, unknown>, amount: number): Recor
       return typeof value === 'number' ? [[key, Math.round(value * amount * TENTHS) / TENTHS]] : [];
     }),
   );
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** A full "YYYY-MM-DD HH:mm:ss": now, or the date at the current time of day */
+function dateTime(when?: string): DateTimeString {
+  if (when && when.length > DATE_LENGTH) return when as DateTimeString;
+  const now = new Date();
+  return `${when ?? today()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}` as DateTimeString;
 }
 
 const json = (title: string, data: unknown) => `${title}\n\n${JSON.stringify(data, null, JSON_INDENT)}`;
@@ -341,9 +340,9 @@ class YazioMcpServer {
         inputSchema: LogExerciseInputSchema,
         annotations: ADD,
       },
-      async ({ custom, ...exercise }: LogExerciseInput) => {
+      async ({ custom, date, ...exercise }: LogExerciseInput) => {
         const id = randomUUID();
-        await this.client.addExercises({ [custom ? 'custom_training' : 'training']: [{ ...exercise, id }] });
+        await this.client.addExercises({ [custom ? 'custom_training' : 'training']: [{ ...exercise, date: dateTime(date), id }] });
         return `Logged ${exercise.name} (${exercise.duration} min, ${exercise.energy} kcal) with id: ${id}`;
       },
     );
@@ -594,8 +593,12 @@ class YazioMcpServer {
     };
   }
 
-  private async logFood({ date, daytime, entries }: LogFoodInput) {
-    const meals = entries.some((entry) => entry.type === 'meal') ? await this.client.getMeals() : [];
+  private async logFood({ date: when, daytime, entries }: LogFoodInput) {
+    const date = dateTime(when);
+    const [meals, amounts] = await Promise.all([
+      entries.some((entry) => entry.type === 'meal') ? this.client.getMeals() : [],
+      Promise.all(entries.map((entry) => (entry.type === 'product' ? this.amountOf(entry) : undefined))),
+    ]);
     const product = (product_id: string, amount: number, serving?: string | null, serving_quantity?: number | null): DiaryItem => {
       const id = randomUUID();
       // The app hides a product entry whose serving is missing instead of null
@@ -618,8 +621,8 @@ class YazioMcpServer {
       ...meal.simple_products.map((item) => quick(item.name, item.nutrients)),
       ...meal.recipe_portions.map((item) => recipe(item.recipe_id, item.portion_count)),
     ];
-    const toItems: Record<FoodEntry['type'], (entry: FoodEntry) => DiaryItem[]> = {
-      product: (entry) => [product(entry.product_id!, entry.amount!, entry.serving, entry.serving_quantity)],
+    const toItems: Record<FoodEntry['type'], (entry: FoodEntry, i: number) => DiaryItem[]> = {
+      product: (entry, i) => [product(entry.product_id!, amounts[i]!, entry.serving, entry.serving_quantity)],
       recipe: (entry) => [recipe(entry.recipe_id!, entry.portion_count!)],
       quick: (entry) => [
         quick(
@@ -637,8 +640,8 @@ class YazioMcpServer {
       },
     };
 
-    const logged = entries.flatMap((entry) =>
-      toItems[entry.type](entry).map((diaryItem) => ({ ...diaryItem, type: entry.type, meal: meals.find((item) => item.id === entry.meal_id)?.name })),
+    const logged = entries.flatMap((entry, i) =>
+      toItems[entry.type](entry, i).map((diaryItem) => ({ ...diaryItem, type: entry.type, meal: meals.find((item) => item.id === entry.meal_id)?.name })),
     );
     await this.client.addConsumedItems({
       products: logged.flatMap((entry) => (entry.list === 'products' ? [entry.item] : [])),
@@ -649,6 +652,18 @@ class YazioMcpServer {
       `Logged ${logged.length} entries for ${daytime} on ${date}:`,
       logged.map(({ type, item, meal }) => ({ type, id: item.id, ...(meal && { meal }) })),
     );
+  }
+
+  /** The amount in base units of a product entry, from its serving if no amount is given */
+  private async amountOf({ product_id, amount, serving, serving_quantity }: FoodEntry): Promise<number> {
+    if (amount !== undefined) return amount;
+    const { name, servings } = await this.client.getProduct(product_id!);
+    const size = servings.find((item) => item.serving === serving);
+    if (!size) {
+      const known = servings.map((item) => item.serving).join(', ') || 'none';
+      throw new Error(`${name} has no serving "${serving}". Its servings: ${known}. Or pass amount in g or ml`);
+    }
+    return Math.round(size.amount * serving_quantity! * TENTHS) / TENTHS;
   }
 
   private async updateDiaryEntry({ id, daytime, amount, serving, serving_quantity, portion_count }: UpdateDiaryEntryInput) {
@@ -662,15 +677,17 @@ class YazioMcpServer {
     return `Updated diary entry ${id}`;
   }
 
-  private async logWater({ date, add_ml, water_intake }: LogWaterInput) {
+  private async logWater({ date: when, add_ml, water_intake }: LogWaterInput) {
+    const date = dateTime(when);
     // Yazio stores the day's cumulative total, not single drinks
     const total = add_ml !== undefined ? ((await this.client.getWaterIntake(date.slice(0, DATE_LENGTH))).water_intake ?? 0) + add_ml : water_intake!;
     await this.client.addWaterIntake([{ date, water_intake: total }]);
     return `Logged water. New daily total: ${total} ml`;
   }
 
-  private async logBodyValue({ type, date, value, systolic, diastolic }: LogBodyValueInput) {
+  private async logBodyValue({ type, date: when, value, systolic, diastolic }: LogBodyValueInput) {
     const id = randomUUID();
+    const date = dateTime(when);
     if (type === 'bloodpressure') {
       await this.client.addBodyValues(type, [{ id, date, systolic: systolic!, diastolic: diastolic! }]);
     } else {
