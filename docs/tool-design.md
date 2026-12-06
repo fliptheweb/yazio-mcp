@@ -106,7 +106,7 @@ One tool can send many requests to Yazio. The server sends independent requests 
 
 Three rules keep the requests and the results small:
 
-- The server keeps each product and recipe that it loads in memory for the session, up to 1,000 of each. The same product is in recent items, favorites, suggestions and meals, so it is loaded once. `update_recipe` and `delete_from_library` remove the changed food from the memory. A change that the user makes in the Yazio app shows after a restart of the server.
+- The server keeps each product and recipe that it loads in memory for the session, up to 1,000 of each. When the memory is full, the server drops the oldest food. The same product is in recent items, favorites, suggestions and meals, so it is loaded once. `get_food`, `log_food`, `create_recipe` and `update_recipe` always load the food again, because the user can change their own food in the Yazio app. So a write never uses old servings or nutrients. The lists of `get_day` and `get_my_foods` can show old nutrients until `get_food` loads that food again.
 - `get_my_foods` gives names to the first 20 suggestions by default. Yazio returns about 100 suggestions, and each name needs one request.
 - `search_foods` returns 10 products by default, without the search score, the countries and the language.
 

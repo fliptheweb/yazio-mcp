@@ -100,14 +100,15 @@ function inBatches<T>(ids: string[], load: (id: string) => Promise<T>): Promise<
   );
 }
 
-/** Keeps each loaded food for the session; a failed load is not kept */
-function cached<T>(cache: Map<string, Promise<T>>, id: string, load: () => Promise<T>): Promise<T> {
+/** Keeps each loaded food for the session, and drops the oldest when full; a failed load is not kept */
+function cached<T>(cache: Map<string, Promise<T>>, id: string, load: () => Promise<T>, fresh: boolean): Promise<T> {
   const hit = cache.get(id);
-  if (hit) return hit;
+  if (hit && !fresh) return hit;
+  cache.delete(id);
   if (cache.size >= MAX_CACHED_FOODS) cache.delete(cache.keys().next().value!);
   const loading = load();
   cache.set(id, loading);
-  loading.catch(() => cache.delete(id));
+  loading.catch(() => cache.get(id) === loading && cache.delete(id));
   return loading;
 }
 
@@ -160,12 +161,13 @@ class YazioMcpServer {
 
   constructor(private readonly client: YazioApi) {}
 
-  private product(id: string): Promise<YazioProduct> {
-    return cached(this.products, id, () => this.client.getProduct(id));
+  /** Lists read from memory; get_food and the writes load fresh, because the user can change a food in the app */
+  private product(id: string, fresh = false): Promise<YazioProduct> {
+    return cached(this.products, id, () => this.client.getProduct(id), fresh);
   }
 
-  private recipe(id: string): Promise<YazioRecipe> {
-    return cached(this.recipes, id, () => this.client.getRecipe(id));
+  private recipe(id: string, fresh = false): Promise<YazioRecipe> {
+    return cached(this.recipes, id, () => this.client.getRecipe(id), fresh);
   }
 
   createServer(): McpServer {
@@ -279,8 +281,8 @@ class YazioMcpServer {
       },
       async ({ type, id }: GetFoodInput) =>
         type === 'product'
-          ? json(`Product ${id}:`, await this.product(id))
-          : json(`Recipe ${id}:`, await this.recipe(id)),
+          ? json(`Product ${id}:`, await this.product(id, true))
+          : json(`Recipe ${id}:`, await this.recipe(id, true)),
     );
 
     tool(
@@ -465,8 +467,8 @@ class YazioMcpServer {
       },
       async ({ id, ...args }: UpdateRecipeInput) => {
         const recipe = await this.buildRecipe(id, args);
-        await this.client.updateUserRecipe(recipe);
         this.recipes.delete(id);
+        await this.client.updateUserRecipe(recipe);
         return json(`Updated recipe "${args.name}" with id: ${id}. Nutrients per portion:`, recipe.nutrients);
       },
     );
@@ -515,9 +517,9 @@ class YazioMcpServer {
       },
       async ({ type, id }: DeleteFromLibraryInput) => {
         const remove = { product: this.client.deleteUserProduct, recipe: this.client.deleteUserRecipe, meal: this.client.deleteMeal }[type];
+        if (type === 'product') this.products.delete(id);
+        if (type === 'recipe') this.recipes.delete(id);
         await remove(id);
-        this.products.delete(id);
-        this.recipes.delete(id);
         return `Deleted ${type} ${id}`;
       },
     );
@@ -705,7 +707,7 @@ class YazioMcpServer {
   /** The amount in base units of a product entry, from its serving if no amount is given */
   private async amountOf({ product_id, amount, serving, serving_quantity }: FoodEntry): Promise<number> {
     if (amount !== undefined) return amount;
-    const { name, servings } = await this.product(product_id!);
+    const { name, servings } = await this.product(product_id!, true);
     const size = servings.find((item) => item.serving === serving);
     if (!size) {
       const known = servings.map((item) => item.serving).join(', ') || 'none';
@@ -795,7 +797,7 @@ class YazioMcpServer {
   }
 
   private async buildRecipe(id: string, args: CreateRecipeInput): Promise<CreateUserRecipeDto> {
-    const products = await Promise.all(args.ingredients.map((item) => this.product(item.product_id)));
+    const products = await Promise.all(args.ingredients.map((item) => this.product(item.product_id, true)));
     const totals = products
       .flatMap((product, i) => Object.entries(product.nutrients).map(([key, value]) => ({ key, value, amount: args.ingredients[i].amount })))
       .reduce<Record<string, number>>(
