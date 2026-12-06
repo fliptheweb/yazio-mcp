@@ -81,6 +81,9 @@ Logging food: search_foods for each food (get_my_foods first for food the user e
 const LOOKUPS_AT_ONCE = 8;
 const DEFAULT_RECIPE_RESULTS = 5;
 const DEFAULT_RECENT_ITEMS = 50;
+const DEFAULT_SUGGESTED_ITEMS = 20;
+const DEFAULT_SEARCH_RESULTS = 10;
+const MAX_CACHED_FOODS = 1000;
 const JSON_INDENT = 2;
 const TENTHS = 10;
 const LABEL_AMOUNT = 100;
@@ -95,6 +98,17 @@ function inBatches<T>(ids: string[], load: (id: string) => Promise<T>): Promise<
     async (loaded, batch) => [...(await loaded), ...(await Promise.all(batch.map(load)))],
     Promise.resolve([]),
   );
+}
+
+/** Keeps each loaded food for the session; a failed load is not kept */
+function cached<T>(cache: Map<string, Promise<T>>, id: string, load: () => Promise<T>): Promise<T> {
+  const hit = cache.get(id);
+  if (hit) return hit;
+  if (cache.size >= MAX_CACHED_FOODS) cache.delete(cache.keys().next().value!);
+  const loading = load();
+  cache.set(id, loading);
+  loading.catch(() => cache.delete(id));
+  return loading;
 }
 
 const productName = (product: YazioProduct) => (product.producer ? `${product.name} (${product.producer})` : product.name);
@@ -141,7 +155,18 @@ export function createServer(client: YazioApi): McpServer {
 }
 
 class YazioMcpServer {
+  private readonly products = new Map<string, Promise<YazioProduct>>();
+  private readonly recipes = new Map<string, Promise<YazioRecipe>>();
+
   constructor(private readonly client: YazioApi) {}
+
+  private product(id: string): Promise<YazioProduct> {
+    return cached(this.products, id, () => this.client.getProduct(id));
+  }
+
+  private recipe(id: string): Promise<YazioRecipe> {
+    return cached(this.recipes, id, () => this.client.getRecipe(id));
+  }
 
   createServer(): McpServer {
     const server = new McpServer(
@@ -254,8 +279,8 @@ class YazioMcpServer {
       },
       async ({ type, id }: GetFoodInput) =>
         type === 'product'
-          ? json(`Product ${id}:`, await this.client.getProduct(id))
-          : json(`Recipe ${id}:`, await this.client.getRecipe(id)),
+          ? json(`Product ${id}:`, await this.product(id))
+          : json(`Recipe ${id}:`, await this.recipe(id)),
     );
 
     tool(
@@ -441,6 +466,7 @@ class YazioMcpServer {
       async ({ id, ...args }: UpdateRecipeInput) => {
         const recipe = await this.buildRecipe(id, args);
         await this.client.updateUserRecipe(recipe);
+        this.recipes.delete(id);
         return json(`Updated recipe "${args.name}" with id: ${id}. Nutrients per portion:`, recipe.nutrients);
       },
     );
@@ -490,6 +516,8 @@ class YazioMcpServer {
       async ({ type, id }: DeleteFromLibraryInput) => {
         const remove = { product: this.client.deleteUserProduct, recipe: this.client.deleteUserRecipe, meal: this.client.deleteMeal }[type];
         await remove(id);
+        this.products.delete(id);
+        this.recipes.delete(id);
         return `Deleted ${type} ${id}`;
       },
     );
@@ -558,30 +586,35 @@ class YazioMcpServer {
   private async searchFoods({ query, type, limit, sex, countries, locales }: SearchFoodsInput) {
     if (type === 'product') {
       const products = await this.client.searchProducts({ query, sex, countries, locales });
-      return json('Products:', products.slice(0, limit));
+      const results = products
+        .slice(0, limit ?? DEFAULT_SEARCH_RESULTS)
+        .map(({ name, product_id, producer, is_verified, serving, serving_quantity, amount, base_unit, nutrients }) => ({
+          name, product_id, producer, is_verified, serving, serving_quantity, amount, base_unit, nutrients,
+        }));
+      return json('Products:', results);
     }
     const ids = (await this.client.searchRecipes(query)).slice(0, limit ?? DEFAULT_RECIPE_RESULTS);
-    const recipes = (await inBatches(ids, (id) => this.client.getRecipe(id).catch(() => null))).filter((recipe) => recipe !== null);
+    const recipes = (await inBatches(ids, (id) => this.recipe(id).catch(() => null))).filter((recipe) => recipe !== null);
     return json(`Recipes (${recipes.length}):`, recipes);
   }
 
   private async getMyFoods({ sources, limit, date, daytime }: GetMyFoodsInput) {
     const read = {
       recent: async () => this.withNames(await this.client.getLatestConsumedItems(limit ?? DEFAULT_RECENT_ITEMS)),
-      suggested: async () => this.withNames((await this.client.getSuggestedProducts(daytime ?? 'breakfast', date)).slice(0, limit)),
+      suggested: async () => this.withNames((await this.client.getSuggestedProducts(daytime ?? 'breakfast', date)).slice(0, limit ?? DEFAULT_SUGGESTED_ITEMS)),
       favorites: () => this.getFavorites(),
       own_products: async () => {
         // A product has no id field of its own
         const ids = await this.client.getUserProductIds();
         return inBatches(ids, (id) =>
-          this.client.getProduct(id).then((product) => ({ id, ...product }), (error) => ({ id, error: String(error) })),
+          this.product(id).then((product) => ({ id, ...product }), (error) => ({ id, error: String(error) })),
         );
       },
       meals: async () =>
         Promise.all((await this.client.getMeals()).map(async (meal) => ({ ...meal, products: await this.withNames(meal.products) }))),
       recipes: async () => {
         const ids = await this.client.getUserRecipeIds();
-        return inBatches(ids, (id) => this.client.getRecipe(id).catch((error) => ({ id, error: String(error) })));
+        return inBatches(ids, (id) => this.recipe(id).catch((error) => ({ id, error: String(error) })));
       },
     };
     // One source that fails must not hide the others
@@ -594,8 +627,8 @@ class YazioMcpServer {
   private async getFavorites() {
     const [products, recipes] = await Promise.all([this.client.getFavoriteProducts(), this.client.getFavoriteRecipes()]);
     const [productNames, recipeNames] = await Promise.all([
-      inBatches(products.map((item) => item.product_id), (id) => this.client.getProduct(id).then(productName).catch(() => null)),
-      inBatches(recipes.map((item) => item.recipe_id), (id) => this.client.getRecipe(id).then((recipe) => recipe.name).catch(() => null)),
+      inBatches(products.map((item) => item.product_id), (id) => this.product(id).then(productName).catch(() => null)),
+      inBatches(recipes.map((item) => item.recipe_id), (id) => this.recipe(id).then((recipe) => recipe.name).catch(() => null)),
     ]);
     return {
       products: products.map((item, i) => ({ name: productNames[i], ...item })),
@@ -672,7 +705,7 @@ class YazioMcpServer {
   /** The amount in base units of a product entry, from its serving if no amount is given */
   private async amountOf({ product_id, amount, serving, serving_quantity }: FoodEntry): Promise<number> {
     if (amount !== undefined) return amount;
-    const { name, servings } = await this.client.getProduct(product_id!);
+    const { name, servings } = await this.product(product_id!);
     const size = servings.find((item) => item.serving === serving);
     if (!size) {
       const known = servings.map((item) => item.serving).join(', ') || 'none';
@@ -762,7 +795,7 @@ class YazioMcpServer {
   }
 
   private async buildRecipe(id: string, args: CreateRecipeInput): Promise<CreateUserRecipeDto> {
-    const products = await Promise.all(args.ingredients.map((item) => this.client.getProduct(item.product_id)));
+    const products = await Promise.all(args.ingredients.map((item) => this.product(item.product_id)));
     const totals = products
       .flatMap((product, i) => Object.entries(product.nutrients).map(([key, value]) => ({ key, value, amount: args.ingredients[i].amount })))
       .reduce<Record<string, number>>(
@@ -844,8 +877,8 @@ class YazioMcpServer {
     const productIds = idsOf(items.map((item) => item.product_id));
     const recipeIds = idsOf(items.map((item) => item.recipe_id));
     const [loadedProducts, loadedRecipes] = await Promise.all([
-      inBatches(productIds, (id) => this.client.getProduct(id).catch(() => null)),
-      inBatches(recipeIds, (id) => this.client.getRecipe(id).catch(() => null)),
+      inBatches(productIds, (id) => this.product(id).catch(() => null)),
+      inBatches(recipeIds, (id) => this.recipe(id).catch(() => null)),
     ]);
     const productById = new Map<unknown, YazioProduct | null>(productIds.map((id, i) => [id, loadedProducts[i]]));
     const recipeById = new Map<unknown, YazioRecipe | null>(recipeIds.map((id, i) => [id, loadedRecipes[i]]));

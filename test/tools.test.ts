@@ -533,3 +533,56 @@ test('log_water adds to the day of a date without a time', async () => {
   assert.equal(entry.water_intake, 1250);
   assert.match(text, /1250 ml/);
 });
+
+test('get_my_foods reads a product once when two sources list it', async () => {
+  const productId = '9dd69912-becf-11e6-8839-e0071b8a8723';
+  const { requests } = await quietly(() =>
+    callTool('get_my_foods', { sources: ['recent', 'favorites'] }, {
+      '/user/consumed-items/latest?limit=50': [
+        { id: 'c1b66657-00de-40ea-bee0-399919b4b993', date: '2026-02-09 00:02:43', daytime: 'dinner', type: 'product', product_id: productId, amount: 100, serving: null, serving_quantity: null },
+      ],
+      '/user/favorites/product': [{ id: '4aa6dd13-d417-47da-ac1b-823b873ea303', product_id: productId, amount: 150, serving: null, serving_quantity: null }],
+      '/user/favorites/recipe': [],
+      [`/products/${productId}`]: { name: 'Banana', producer: null, nutrients: { 'energy.energy': 0.89 } },
+    })
+  );
+
+  assert.equal(requests.filter((r) => r.url.endsWith(`/products/${productId}`)).length, 1);
+});
+
+test('get_my_foods suggested names only the first 20 suggestions by default', async () => {
+  const suggestions = Array.from({ length: 30 }, (_, i) => ({
+    product_id: `9dd69912-becf-11e6-8839-${String(i).padStart(12, '0')}`,
+    amount: 100,
+    serving: null,
+    serving_quantity: null,
+  }));
+  const { text, requests } = await quietly(() =>
+    callTool('get_my_foods', { sources: ['suggested'] }, { '&daytime=breakfast': suggestions })
+  );
+
+  assert.equal(JSON.parse(text.slice(text.indexOf('{'))).suggested.length, 20);
+  assert.equal(requests.filter((r) => /\/products\/[0-9a-f-]+$/.test(r.url)).length, 20);
+});
+
+test('search_foods returns 10 products by default, without the search metadata', async () => {
+  const products = Array.from({ length: 30 }, (_, i) => ({
+    score: 100 - i,
+    name: `Chicken ${i}`,
+    product_id: `9cd77806-becf-11e6-ac9b-${String(i).padStart(12, '0')}`,
+    serving: 'whole',
+    serving_quantity: 1,
+    amount: 58,
+    base_unit: 'g',
+    producer: null,
+    is_verified: true,
+    nutrients: { 'energy.energy': 1.97, 'nutrient.carb': 0, 'nutrient.protein': 0.298, 'nutrient.fat': 0.078 },
+    countries: ['US'],
+    language: 'en',
+  }));
+  const { text } = await callTool('search_foods', { query: 'chicken' }, { 'locales=en_US': products });
+
+  const results = JSON.parse(text.slice(text.indexOf('[')));
+  assert.equal(results.length, 10);
+  assert.deepEqual(Object.keys(results[0]).sort(), ['amount', 'base_unit', 'is_verified', 'name', 'nutrients', 'producer', 'product_id', 'serving', 'serving_quantity']);
+});

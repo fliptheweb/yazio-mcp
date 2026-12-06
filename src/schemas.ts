@@ -69,7 +69,7 @@ export const GetProfileInputSchema = z.object({
 export const SearchFoodsInputSchema = z.object({
   query: z.string().min(1).describe('Search query. For recipes, in English: Yazio recipes are English only'),
   type: z.enum(['product', 'recipe']).default('product').describe('Search products (default) or Yazio recipes'),
-  limit: z.number().int().min(1).max(MAX_SEARCH_RESULTS).optional().describe('Maximum number of results; recipes default to 5, because each recipe is loaded with its own request'),
+  limit: z.number().int().min(1).max(MAX_SEARCH_RESULTS).optional().describe('Maximum number of results: products default to 10, recipes to 5, because each recipe is loaded with its own request'),
   sex: z.enum(['male', 'female']).default('male').describe('Products only'),
   countries: z.array(z.string()).min(1).default(['US']).describe('Products only: country codes, e.g. ["US", "DE"]'),
   locales: z.array(z.string()).min(1).default(['en_US']).describe('Products only: locale codes, e.g. ["en_US", "de_DE"]'),
@@ -86,7 +86,7 @@ export const GetMyFoodsInputSchema = z.object({
     .array(z.enum(FOOD_SOURCES))
     .min(1)
     .describe('recent: latest logged items; suggested: suggestions for a meal; favorites; own_products: products the user created; meals: saved meals; recipes: own recipes. For "my usual breakfast", ask for meals, recent and favorites'),
-  limit: z.number().int().min(1).max(MAX_RECENT_ITEMS).optional().describe('Maximum items for recent (defaults to 50) and suggested'),
+  limit: z.number().int().min(1).max(MAX_RECENT_ITEMS).optional().describe('Maximum items for recent (defaults to 50) and suggested (defaults to 20)'),
   date: DateStringSchema.optional().describe('Day for suggested (defaults to today)'),
   daytime: DaytimeSchema.optional().describe('Meal for suggested (defaults to breakfast)'),
 });

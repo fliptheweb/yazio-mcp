@@ -7,7 +7,7 @@ This document explains why the server has 25 tools and how they are organized. I
 | Measure | Before | After |
 |---|---|---|
 | Tools | 54 | 25 |
-| Size of the `tools/list` result | 57,814 characters, about 14,500 tokens | 34,567 characters, about 8,600 tokens |
+| Size of the `tools/list` result | 57,814 characters, about 14,500 tokens | 34,600 characters, about 8,650 tokens |
 | Size of the server instructions | 2,774 characters | 640 characters |
 | Prompts | 3 | 0 |
 | Calls to log "two eggs, toast and a coffee" | 9 (search, get product, add, for each food) | 4 (3 searches, 1 `log_food`) |
@@ -100,6 +100,25 @@ Some things from the earlier server are left out on purpose:
 
 `update_diary_entry` still needs `daytime`, because Yazio requires it on each update, and the server cannot read the current meal from the entry ID alone.
 
+### Performance
+
+One tool can send many requests to Yazio. The server sends independent requests in parallel, and a request takes about 100 ms. A tool call of the model costs a full turn, which takes seconds, so one tool with 4 requests is faster than 4 tool calls. The sizes of the results cost more than the requests, because each result goes into the context of the model.
+
+Three rules keep the requests and the results small:
+
+- The server keeps each product and recipe that it loads in memory for the session, up to 1,000 of each. The same product is in recent items, favorites, suggestions and meals, so it is loaded once. `update_recipe` and `delete_from_library` remove the changed food from the memory. A change that the user makes in the Yazio app shows after a restart of the server.
+- `get_my_foods` gives names to the first 20 suggestions by default. Yazio returns about 100 suggestions, and each name needs one request.
+- `search_foods` returns 10 products by default, without the search score, the countries and the language.
+
+Live measurements on a real account, in the order of the calls, so later calls use the products in memory:
+
+| Call | Before | After |
+|---|---|---|
+| `get_day` | 4 requests, 1,772 characters | the same |
+| `search_foods` for products | 1 request, 25,870 characters | 1 request, 4,199 characters |
+| `get_my_foods` suggested | 97 requests, 1.1 s, 33,117 characters | 14 requests, 0.4 s, 7,018 characters |
+| `get_my_foods` with all 6 sources | 136 requests, 1.2 s, 66,345 characters | 7 requests, 0.1 s, 40,246 characters |
+
 ### Map from the earlier tools
 
 | New tool | Earlier tools |
@@ -132,6 +151,6 @@ Some things from the earlier server are left out on purpose:
 
 ## Open questions
 
-- **Result size.** Most tools return the raw API JSON. `get_day` is the largest result. A later change can drop fields that the model does not need.
+- **Result size.** Most tools return the raw API JSON. `get_my_foods` with all sources, `get_profile` and a recipe search return more than 25,000 characters. A later change can drop fields that the model does not need.
 - **Evaluation.** A test checks the tool count, the annotations and the size of the tool list. An evaluation with a model and realistic requests does not exist yet.
 - **Time zone for a remote server.** `get_day` without a date and the `log_*` tools without a date use the clock of the server. For the stdio server this is the clock of the user. A remote server must use the time zone of the user.
