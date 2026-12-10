@@ -1,14 +1,14 @@
 #!/usr/bin/env tsx
 
 /**
- * Simple interactive test for add_user_consumed_item
+ * Simple interactive test for adding a diary entry with the API client
  * This will test the actual endpoint with real data
  */
 
 import { YazioApi } from '../src/api/index.js';
 
 async function testRealEndpoint() {
-  console.log('🧪 Testing add_user_consumed_item with real Yazio API...\n');
+  console.log('🧪 Testing a diary entry with the real Yazio API...\n');
 
   // Get credentials from user
   const username = process.env.YAZIO_USERNAME;
