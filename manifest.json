@@ -11,7 +11,7 @@
     "entry_point": "server/index.js",
     "mcp_config": {
       "command": "node",
-      "args": ["server/index.js"],
+      "args": ["${__dirname}/server/index.js"],
       "env": {
         "YAZIO_USERNAME": "${user_config.YAZIO_USERNAME}",
         "YAZIO_PASSWORD": "${user_config.YAZIO_PASSWORD}"
