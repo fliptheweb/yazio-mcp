@@ -7,7 +7,7 @@ The stdio server works only on the machine where it is installed. A remote serve
 | File | Role |
 |---|---|
 | `src/api/` | The Yazio API client (`YazioApi`): login, token renewal, endpoints, schemas |
-| `src/server.ts` | `createServer(client: YazioApi): McpServer`: all tools, resources and prompts. It reads no environment variables and starts nothing. |
+| `src/server.ts` | `createServer(client: YazioApi): McpServer`: all tools and resources. It reads no environment variables and starts nothing. |
 | `src/index.ts` | The stdio entry point: it reads `YAZIO_USERNAME` and `YAZIO_PASSWORD`, creates one `YazioApi`, and calls `serveStdio(() => createServer(client))` |
 
 The remote server is one more entry point next to `src/index.ts`. It calls the same `createServer`, with a different `YazioApi` for each user. Do not copy tools into the remote entry point. Add a new tool to `src/server.ts`, and both servers get it.
