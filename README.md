@@ -13,7 +13,7 @@ An MCP (Model Context Protocol) server that connects Claude/Cursor to your Yazio
 
 - 👤 **Profile & Goals** - Read your profile, settings, dietary preferences and daily goals
 - 🔍 **Food & Product Search** - Search Yazio's [food database](https://www.yazio.com/en/foods), get suggestions, and manage your own products
-- 📝 **Food Diary** - Log food and water, read entries and daily totals, and remove entries
+- 📝 **Food Diary** - Log a whole meal in one call, log water, read a day with its totals and goals, and edit or delete entries
 - 🥣 **Recipes** - Create, read, update and delete your own recipes
 - 🍽️ **Saved Meals** - Save sets of products as meals and manage them
 - ⭐ **Favorites** - Manage your favorite products and recipes
@@ -86,81 +86,54 @@ Find detailed nutritional information for any food product, including calories, 
 
 Easily log meals you forgot to track in the Yazio app directly from Claude or Cursor.
 
+### 🍳 Log a Whole Meal at Once
+> *"I had two eggs, toast and a coffee for breakfast"*
+
+Claude searches each food and logs the whole meal with one `log_food` call.
+
+### 🎯 Check Your Day
+> *"How much protein do I still need today?"*
+
+`get_day` returns the day's entries, totals and goals in one call.
+
 ## 🛠️ Available Tools
+
+25 tools, grouped by what you want to do. Each tool either only reads, or changes your data, so your client can ask you before a change. Dates are optional on the `log_*` tools: without a date, the entry gets the current time.
 
 | Tool | Description | Key Parameters |
 |------|-------------|----------------|
-| **👤 Profile & Goals** | | |
-| `get_user` | Get user profile | - |
-| `get_user_settings` | Get user preferences | - |
-| `get_user_dietary_preferences` | Get dietary preferences | - |
-| `get_user_goals` | Get nutrition goals | `date` (optional) |
-| `set_user_goals` | Change some of your daily goals from a date on | `goals`, `date` (optional) |
-| `get_user_streak` | Get your tracking streak by day | - |
-| `get_user_fastings` | Get your fasting timer and completed fasts | - |
+| **📖 Read** | | |
+| `get_day` | One diary day: every entry with its name and nutrients, totals and goals by meal, water, steps, exercises and the note | `date` (optional) |
+| `get_nutrition_history` | Daily energy and macro totals for a date range, plus other nutrients on request | `start`, `end` (optional), `nutrients` (optional) |
+| `get_body_values` | Every weight and body value entry of a day | `date` (optional) |
+| `get_body_history` | All entries of one body value type in a date range, newest first | `type`, `start`, `end` (optional) |
+| `get_profile` | Profile, settings and dietary preferences; tracking streak and fastings on request | `include` (optional) |
+| `search_foods` | Search products (default) or Yazio recipes | `query`, `type` (optional) |
+| `get_food` | A product with all its servings, or a recipe with its ingredients | `type`, `id` |
+| `get_my_foods` | Recent and suggested foods, favorites, own products, saved meals and own recipes | `sources` |
 | | | |
-| **🔍 Food & Product Search** | | |
-| `search_products` | Search food database | `query` |
-| `get_product` | Get detailed product info | `id` |
-| `get_user_suggested_products` | Get suggested products for a meal | `date`, `daytime`, `limit` (all optional) |
-| `get_user_products` | Get your own products | - |
+| **📝 Diary** | | |
+| `log_food` | Log every food of a meal in one call: products (with an amount or a serving), recipe portions, saved meals and quick entries | `daytime`, `entries`, `date` (optional) |
+| `update_diary_entry` | Change the amount, serving or meal of a diary entry | `id`, `daytime`, `amount` or `portion_count` |
+| `log_water` | Add water to the day's total; a negative amount corrects a wrong entry | `add_ml`, `date` (optional) |
+| `log_body_value` | Log weight, body fat, muscle, blood glucose, a circumference or blood pressure, in metric units | `type`, `value`, `date` (optional) |
+| `update_body_value` | Change a weight or body value entry | `id`, `value` or `systolic` and `diastolic` |
+| `log_exercise` | Log a Yazio training or a custom exercise | `name`, `duration`, `energy`, `date` (optional) |
+| `set_activity` | Set the day's total steps or activity energy (replaces the day's values) | `date`, `steps`, `energy` |
+| `set_note` | Set the diary note and/or feeling tags of a day; `note: null` and `tags: []` clear it | `date`, `note`, `tags` |
+| `set_goals` | Change some of your daily goals from a date on | `goals`, `date` (optional) |
+| `delete_entries` | Delete diary entries, exercises and body values, several in one call | `entries` |
+| | | |
+| **🥣 Library** | | |
 | `create_product` | Create a custom product from label values per 100 g/ml | `name`, `category`, `energy_per_100`, `protein_per_100`, `fat_per_100`, `carb_per_100` |
-| `delete_user_product` | Delete one of your products | `id` |
-| | | |
-| **📝 Food Diary** | | |
-| `get_user_consumed_items` | Get food entries for a date, with names and nutrients | `date` |
-| `get_user_consumed_items_latest` | Get recently logged items | - |
-| `get_user_daily_summary` | Get daily nutrition summary | `date` |
-| `get_user_daily_nutrients` | Get daily energy and macro totals for a date range, plus other nutrients on request | `start`, `end` (optional), `nutrients` (optional) |
-| `get_user_water_intake` | Get water intake | `date` |
-| `add_user_consumed_item` | Add food to your log | `product_id`, `amount`, `date`, `daytime` |
-| `add_quick_entry` | Log a one-off entry with total nutrition, without a product ("quick add") | `name`, `date`, `daytime`, `energy` |
-| `add_user_consumed_recipe` | Log portions of a recipe | `recipe_id`, `portion_count`, `date`, `daytime` |
-| `add_user_consumed_meal` | Log all items of a saved meal | `meal_id`, `date`, `daytime` |
-| `add_user_water_intake` | Add water intake entry (cumulative value in ml) | `date`, `water_intake` |
-| `update_user_consumed_item` | Change the amount, serving or meal of a diary entry | `id`, `daytime`, `amount` or `portion_count` |
-| `remove_user_consumed_item` | Remove food from log | `itemId` |
-| | | |
-| **🥣 Recipes** | | |
-| `get_user_recipes` | Get your own recipes | - |
-| `get_recipe` | Get a recipe with ingredients and nutrients | `id` |
-| `search_recipes` | Search Yazio recipes by English name | `query`, `limit` (optional) |
-| `create_user_recipe` | Create a recipe from products; nutrients per portion are calculated | `name`, `portion_count`, `ingredients` |
-| `update_user_recipe` | Replace one of your recipes; nutrients are recalculated | `id`, `name`, `portion_count`, `ingredients` |
-| `delete_user_recipe` | Delete one of your own recipes | `id` |
-| | | |
-| **🍽️ Saved Meals** | | |
-| `get_user_meals` | Get your saved meals | - |
-| `create_user_meal` | Save a set of products as a meal | `name`, `products` |
-| `delete_user_meal` | Delete a saved meal | `id` |
-| | | |
-| **⭐ Favorites** | | |
-| `get_user_favorites` | Get your favorite products and recipes | - |
-| `add_user_favorite_product` | Add a product to favorites | `product_id`, `amount` |
-| `add_user_favorite_recipe` | Add a recipe to favorites | `recipe_id`, `portion_count` |
-| `remove_user_favorite_product` | Remove a product from favorites | `product_id` |
-| `remove_user_favorite_recipe` | Remove a recipe from favorites | `id` |
-| | | |
-| **⚖️ Weight & Body** | | |
-| `get_user_weight` | Get the last weight entry up to a date | `date` (optional) |
-| `get_user_weight_history` | Get all weight entries in a date range | `start`, `end` (optional) |
-| `get_user_body_values` | Get every body value of a day | `date` (optional) |
-| `get_user_body_value_history` | Get all entries of one body value type in a date range | `type`, `start`, `end` (optional) |
-| `add_user_weight` | Log a weight measurement in kg | `date`, `weight` |
-| `add_user_body_value` | Log body fat, muscle, blood glucose or a circumference, in metric units | `type`, `date`, `value` |
-| `update_user_body_value` | Change a weight or body value entry | `id`, `value` or `systolic` and `diastolic` |
-| `delete_user_weight` | Delete a weight entry | `id` |
-| `delete_user_body_value` | Delete a body value entry | `id` |
-| | | |
-| **🏃‍♂️ Exercise & Activity** | | |
-| `get_user_exercises` | Get exercise data | `date` |
-| `add_user_exercise` | Log a Yazio training or a custom exercise | `date`, `name`, `duration`, `energy` |
-| `set_user_activity` | Set the day's total steps or activity energy (replaces the day's values) | `date`, `steps`, `energy` |
-| `delete_user_exercise` | Delete an exercise entry | `id` |
-| | | |
-| **📓 Diary Notes** | | |
-| `get_user_note` | Get the diary note and feeling tags for a date | `date` |
-| `set_user_note` | Set the diary note and/or feeling tags for a date; `note: null` and `tags: []` clear the day | `date`, `note`, `tags` |
+| `create_recipe` | Create a recipe from products; nutrients per portion are calculated | `name`, `portion_count`, `ingredients` |
+| `update_recipe` | Replace one of your recipes; nutrients are recalculated | `id`, `name`, `portion_count`, `ingredients` |
+| `create_meal` | Save a set of products as a meal | `name`, `products` |
+| `add_favorite` | Add a product or a recipe to favorites | `type`, `id`, `amount` or `portion_count` |
+| `remove_favorite` | Remove a product or a recipe from favorites | `type`, `id` |
+| `delete_from_library` | Delete an own product, own recipe or saved meal | `type`, `id` |
+
+These 25 tools replace the earlier 54. If your client keeps a list of allowed tools, allow the new names. [docs/tool-design.md](docs/tool-design.md) explains the design and maps each old tool to its new tool.
 
 ## Test Connection
 
@@ -191,7 +164,7 @@ const entries = await yazio.getConsumedItems('2026-01-15');
 
 > **Gotcha: the Yazio app may cache each day's items.** It may keep the item list of a day from the first time it shows that day. Entries logged here later count in the totals, but get no row in the meal.
 > - Log out of the app and in again to see the rows.
-> - Or edit and delete them here: `get_user_consumed_items`, then `remove_user_consumed_item`.
+> - Or edit and delete them here: `get_day`, then `update_diary_entry` or `delete_entries`.
 > - Or log first, then open the app.
 
 ## 📋 Requirements

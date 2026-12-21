@@ -160,7 +160,7 @@ export const GoalsSchema = z.looseObject({
   'nutrient.fat': z.number(),
   'nutrient.carb': z.number(),
   'activity.step': z.number(),
-  'bodyvalue.weight': z.number(),
+  'bodyvalue.weight': z.number().nullable(),
   water: z.number(),
 });
 
