@@ -72,7 +72,9 @@ function lenient(schema: z.ZodType): z.ZodType {
 export const SearchProductsOutputSchema = z.object({ products: lenient(ProductSearchResultsSchema) });
 export const GetProductOutputSchema = lenient(ProductSchema);
 export const GetUserGoalsOutputSchema = lenient(GoalsSchema);
-export const GetUserDailySummaryOutputSchema = lenient(DailySummarySchema);
+export const GetUserDailySummaryOutputSchema = lenient(
+  DailySummarySchema.extend({ daily_nutrient_goals: BasicNutrientsSchema })
+);
 export const GetProductInputSchema = z.object({
   id: ProductIdSchema.describe('Product ID to get details for')
 });
