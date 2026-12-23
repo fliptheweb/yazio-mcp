@@ -50,7 +50,7 @@ async function callTool(name: string, args: Record<string, unknown>, routes: Rec
   await server.close();
 
   assert.equal(answer.result?.isError, undefined, JSON.stringify(answer));
-  return { text: answer.result.content[0].text as string, posted, requests };
+  return { text: answer.result.content[0].text as string, structured: answer.result.structuredContent, posted, requests };
 }
 
 test('add_user_consumed_item returns the ID of the entry it created', async () => {
@@ -368,4 +368,30 @@ test('add_user_body_value logs other types with value', async () => {
   const entry = requests.find((r) => r.method === 'POST')!.body['ratio.fat'][0];
   assert.equal(entry.value, 18.5);
   assert.equal(entry.systolic, undefined);
+});
+
+test('daily summary adjusts macro targets once and preserves raw goals in both outputs', async () => {
+  const date = '2026-01-15';
+  const goals = { 'energy.energy': 2500, 'nutrient.protein': 100, 'nutrient.carb': 240, 'nutrient.fat': 60 };
+  const { structured, text } = await callTool('get_user_daily_summary', { date }, {
+    [`/user/widgets/daily-summary?date=${date}`]: { goals, activity_energy: 500, consume_activity_energy: true },
+  });
+  assert.deepEqual(structured.goals, goals);
+  assert.deepEqual(structured.daily_nutrient_goals, {
+    'energy.energy': 2500, 'nutrient.protein': 125, 'nutrient.carb': 300, 'nutrient.fat': 75,
+  });
+  assert.ok(text.includes(JSON.stringify(structured, null, 2)));
+});
+
+test('daily summary handles disabled activity, missing macros and invalid base energy', async () => {
+  const date = '2026-01-15';
+  const goals = { 'energy.energy': 2000, 'nutrient.protein': 100 };
+  for (const [enabled, activity, expected] of [
+    [false, 500, goals], [true, 0, goals], [true, 2000, null], [true, null, null],
+  ]) {
+    const { structured } = await callTool('get_user_daily_summary', { date }, {
+      [`/user/widgets/daily-summary?date=${date}`]: { goals, activity_energy: activity, consume_activity_energy: enabled },
+    });
+    assert.deepEqual(structured.daily_nutrient_goals, expected);
+  }
 });

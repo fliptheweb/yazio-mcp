@@ -107,7 +107,7 @@ import {
   type RemoveUserFavoriteProductInput,
   type RemoveUserFavoriteRecipeInput,
 } from './schemas.js';
-import { YazioApi, type CreateUserRecipeDto, type YazioProduct, type YazioRecipe } from './api/index.js';
+import { YazioApi, type CreateUserRecipeDto, type YazioDailySummary, type YazioProduct, type YazioRecipe } from './api/index.js';
 
 const require = createRequire(import.meta.url);
 const { version } = require('../package.json') as { version: string };
@@ -131,7 +131,7 @@ Weight and exercises: add_user_weight and add_user_exercise log them; delete_use
 
 Overviews: get_user_daily_nutrients gives the daily energy and macro totals of a date range in one call, and other nutrients such as sugar or fiber on request.
 
-Goals: get_user_goals reads the daily goals, set_user_goals changes some of them from a date on.
+Goals: use daily_nutrient_goals from get_user_daily_summary for diary comparisons. It already accounts for the activity setting. get_user_goals reads configured goals, set_user_goals changes some of them from a date on.
 
 Other body values (body fat, muscle, blood glucose, circumferences, blood pressure): get_user_body_values reads a day, get_user_body_value_history one type over a date range, add_user_body_value logs one, delete_user_body_value removes one by id. update_user_body_value changes a weight or body value entry. Values are always metric, whatever units the app shows.
 
@@ -162,6 +162,23 @@ function basicNutrients(perUnit: Record<string, unknown>, amount: number): Recor
     if (typeof value === 'number') nutrients[key] = Math.round(value * amount * 10) / 10;
   }
   return nutrients;
+}
+
+/** The API adjusts the energy goal for activity but leaves macros at their base values. */
+function dailyNutrientGoals(summary: YazioDailySummary) {
+  const { goals, activity_energy: activity, consume_activity_energy: enabled } = summary;
+  const energy = goals?.['energy.energy'];
+  if (!Number.isFinite(energy) || energy <= 0 || typeof enabled !== 'boolean') return null;
+  if (enabled && (!Number.isFinite(activity) || activity < 0 || activity >= energy)) return null;
+
+  const factor = enabled ? energy / (energy - activity) : 1;
+  const result: Record<string, number> = { 'energy.energy': energy };
+  for (const key of BASIC_NUTRIENTS) {
+    if (key === 'energy.energy') continue;
+    const value = goals[key];
+    if (Number.isFinite(value) && value >= 0) result[key] = value * factor;
+  }
+  return result;
 }
 
 type ConsumedEntryLike = { product_id?: unknown; amount?: unknown; recipe_id?: unknown; portion_count?: unknown };
@@ -422,7 +439,7 @@ class YazioMcpServer {
       'get_user_daily_summary',
       {
         title: 'Get Daily Summary',
-        description: 'Get daily nutrition summary for a specific date',
+        description: 'Get daily nutrition summary. Use daily_nutrient_goals for activity-adjusted targets and goals for raw API values.',
         inputSchema: GetDailySummaryInputSchema,
         outputSchema: GetUserDailySummaryOutputSchema,
         annotations: {
@@ -1292,7 +1309,8 @@ To correct the day's total, e.g. after a wrong entry, pass \`water_intake\` with
     const client = this.client;
 
     try {
-      const summary = await client.getDailySummary(args.date);
+      const raw = await client.getDailySummary(args.date);
+      const summary = { ...raw, daily_nutrient_goals: dailyNutrientGoals(raw) };
 
       return {
         content: [

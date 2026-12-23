@@ -110,7 +110,7 @@ Easily log meals you forgot to track in the Yazio app directly from Claude or Cu
 | **📝 Food Diary** | | |
 | `get_user_consumed_items` | Get food entries for a date, with names and nutrients | `date` |
 | `get_user_consumed_items_latest` | Get recently logged items | - |
-| `get_user_daily_summary` | Get daily nutrition summary | `date` |
+| `get_user_daily_summary` | Get daily nutrition summary including activity-adjusted `daily_nutrient_goals` | `date` |
 | `get_user_daily_nutrients` | Get daily energy and macro totals for a date range, plus other nutrients on request | `start`, `end` (optional), `nutrients` (optional) |
 | `get_user_water_intake` | Get water intake | `date` |
 | `add_user_consumed_item` | Add food to your log | `product_id`, `amount`, `date`, `daytime` |
@@ -161,6 +161,15 @@ Easily log meals you forgot to track in the Yazio app directly from Claude or Cu
 | **📓 Diary Notes** | | |
 | `get_user_note` | Get the diary note and feeling tags for a date | `date` |
 | `set_user_note` | Set the diary note and/or feeling tags for a date; `note: null` and `tags: []` clear the day | `date`, `note`, `tags` |
+
+For diary comparisons, use `daily_nutrient_goals` from `get_user_daily_summary`.
+The raw `goals` field is unchanged. When `consume_activity_energy` is enabled,
+the reported energy goal already includes activity, while the macro goals are
+base amounts. The tool scales those amounts by `energy / (energy - activity_energy)`.
+For example, with 2,500 kcal including 500 kcal of activity, a base protein goal
+of 100 g becomes 125 g. Energy stays at 2,500 kcal. With activity disabled the
+tool uses the original targets. Missing macros are omitted and an indeterminate
+adjustment returns `null`.
 
 ## Test Connection
 
